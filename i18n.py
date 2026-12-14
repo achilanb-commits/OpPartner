@@ -407,6 +407,15 @@ _ROWS = [
 ("This cannot be undone.","Das kann nicht rückgängig gemacht werden.","لا يمكن التراجع عن هذا.","این کار برگشت ندارد.","Bu geri alınamaz."),
 ("Yes, delete for good","Ja, endgültig löschen","نعم، احذف نهائياً","بله، برای همیشه حذف شود","Evet, kalıcı olarak sil"),
 ("Deleted for good.","Endgültig gelöscht.","تم الحذف نهائياً.","برای همیشه حذف شد.","Kalıcı olarak silindi."),
+("Documents","Dokumente","المستندات","اسناد و مدارک","Belgeler"),
+("For whom","Für wen","لمن","برای چه کسی","Kimin için"),
+("Format","Format","الصيغة","نوع فایل","Biçim"),
+("All","Alle","الكل","همه","Tümü"),
+("PDF","PDF","PDF","پی‌دی‌اف","PDF"),
+("Document","Dokument","مستند","سند","Belge"),
+("Image","Bild","صورة","تصویر","Görsel"),
+("No files in this language yet.","Noch keine Dateien in dieser Sprache.","لا ملفات بهذه اللغة بعد.","هنوز فایلی به این زبان نیست.","Bu dilde henüz dosya yok."),
+("In other languages","In anderen Sprachen","بلغات أخرى","به زبان‌های دیگر","Diğer dillerde"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:

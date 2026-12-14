@@ -137,7 +137,7 @@ with A.app.app_context(): check(A.q1("select status from customers where id=2")[
 r = anna.post("/customers", company="Second AG", product="White-label AI")
 check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
 
-ph = anna.get("/product/white-label-ai").get_data(as_text=True)
+ph = anna.get("/product/white-label-ai?view=docs").get_data(as_text=True)
 check("WL deck v2" in ph and "Secret plan" not in ph and "built-in" not in ph and "1 files" in ph, "product page gathers that product's files in one place")
 anna.post("/customers", company="Lead One Ltd", product="White-label AI", market="Spain"); coord.post("/customers/3", action="approve")
 neg = anna.get("/product/white-label-ai").get_data(as_text=True); sig = anna.get("/product/white-label-ai?view=signed").get_data(as_text=True)
@@ -149,8 +149,19 @@ check(re.search(r'href="/projects/1"><b>Austria</b>', bsig) is not None, "a sold
 check('class="no">○ Video' in ph and 'class="no">○ Price list' in ph and "✓" not in ph.split('class="pack"')[1].split("</div>")[0],
       "product page lists the six parts of a sales pack (Policy 12.2) and marks the missing ones")
 check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
-check('class="pack"' in ph and 'class="pack"' not in sig and "What we have and what is missing" not in sig,
-      "the sales pack list (have / missing) shows under 'In negotiation' only, not under 'Signed partners'")
+check('class="pack"' in ph and 'class="pack"' not in sig and 'class="pack"' not in neg and "WL deck v2" not in neg and "WL deck v2" not in sig,
+      "files and the sales pack list (have / missing) live under the 'Documents' tab, not under 'In negotiation' or 'Signed partners'")
+boss.post("/library/new", title="WL partner guide", product="White-label AI", category="Introduction", audience="Partners", language="en", _files={"file": (io.BytesIO(b"x"), "guide.mp4")})
+boss.post("/library/new", title="WL Persian intro", product="White-label AI", category="Introduction", audience="Sales", language="fa", _files={"file": (io.BytesIO(b"x"), "fa.pdf")})
+D = lambda u, qs="": u.get("/product/white-label-ai?view=docs" + qs).get_data(as_text=True)
+b_all, b_par, b_vid, b_pdf = D(boss), D(boss, "&aud=Partners"), D(boss, "&fmt=Video"), D(boss, "&fmt=PDF")
+check("WL partner guide" in b_all and "WL deck v2" in b_all and "WL partner guide" in b_par and "WL deck v2" not in b_par and "WL partner guide" in b_vid and "WL deck v2" not in b_vid and "WL deck v2" in b_pdf and "WL partner guide" not in b_pdf,
+      "Documents tab: every file of the product, filtered by audience (sales, partners, end users) and by format (PDF, document, video)")
+check("WL partner guide" not in D(anna) and "aud=Partners" not in D(anna) and "WL partner guide" in D(part) and "WL deck v2" not in D(part) and "?view=docs" in part.get("/product/white-label-ai").get_data(as_text=True),
+      "a seller sees no partner files and a partner no sales files in the Documents tab")
+anna.c.get("/lang/fa"); fa_page = D(anna); anna.c.get("/lang/en")
+check(fa_page.index("WL Persian intro") < fa_page.index("WL deck v2") and "به زبان‌های دیگر" in fa_page.split("WL Persian intro")[1].split("WL deck v2")[0] and "In other languages" in D(anna).split("WL deck v2")[1],
+      "the Documents tab follows the language of the site: files in that language first, the rest under 'In other languages'")
 check("Lead One Ltd" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
 pp = part.get("/product/white-label-ai").get_data(as_text=True)
 check('href="/projects/1"' in pp and "Lead One Ltd" not in pp and "?view=negotiation" not in pp, "partner sees only the signed view with his own project")
@@ -186,7 +197,7 @@ check("Anna" in gs and "Ben" not in gs and "Farhad" not in gs and "Ben" in boss.
 check("Example GmbH" in boss.get(f"/people/{anna_id}").get_data(as_text=True), "a person's page gathers their customers, reports, payments and contracts")
 boss.post("/library/new", title="WL prices 2027", product="White-label AI", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")})
 pr = anna.get("/rates").get_data(as_text=True)
-check('class="yes">✓ Price list' in anna.get("/product/white-label-ai").get_data(as_text=True), "a part of the pack turns to 'have' once its file is added")
+check('class="yes">✓ Price list' in anna.get("/product/white-label-ai?view=docs").get_data(as_text=True), "a part of the pack turns to 'have' once its file is added")
 check("WL prices 2027" in pr and "Commission rates" in pr and "Counselina" not in pr, "'Prices and commissions' shows the price lists of the seller's products and the rates")
 check(coord.post("/library/new", title="x", product="Counselina", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")}).status_code == 403,
       "only management can add a price list")
@@ -244,8 +255,8 @@ ap = anna.get("/payments").get_data(as_text=True)
 check("reversed" in ap and "7494.00" not in ap and anna.post("/payments", action="refund", payment_id="1").status_code == 403, "a refunded payment reverses its commission; only staff can mark it")
 # contract draft on the product page (R-78)
 boss.post("/library/new", title="WL contract draft", product="White-label AI", category="Contract draft", audience="Sales", language="en", _files={"file": (io.BytesIO(b"x"), "d.pdf")})
-check("WL contract draft" in anna.get("/product/white-label-ai").get_data(as_text=True) and "WL contract draft" not in part.get("/product/white-label-ai").get_data(as_text=True),
-      "a contract draft added for sales shows on the product page next to the price list and the sales deck, for sales people only")
+check("WL contract draft" in anna.get("/product/white-label-ai?view=docs").get_data(as_text=True) and "WL contract draft" not in part.get("/product/white-label-ai?view=docs").get_data(as_text=True),
+      "a contract draft added for sales shows in the product's Documents tab next to the price list and the sales deck, for sales people only")
 # language chosen in the browser survives a reset of the user record (R-81); seller is picked by type, then name (R-82)
 anna.c.get("/lang/fa")
 with A.app.app_context(): A.ex("update users set lang='en' where id=?", anna_id)
@@ -346,7 +357,7 @@ check("registered customers without a meeting" in r.get_data(as_text=True) and l
 with A.app.app_context(): fid = A.q1("select id from library where title='WL one-pager'")["id"]
 no = coord.post("/archive", kind="file", id=str(fid), action="archive").status_code
 boss.post("/archive", kind="file", id=str(fid), action="archive", back="/library")
-gone = "WL one-pager" not in boss.get("/library").get_data(as_text=True) and "WL one-pager" not in anna.get("/product/white-label-ai").get_data(as_text=True) and "WL one-pager" in boss.get("/archive").get_data(as_text=True)
+gone = "WL one-pager" not in boss.get("/library").get_data(as_text=True) and "WL one-pager" not in anna.get("/product/white-label-ai?view=docs").get_data(as_text=True) and "WL one-pager" in boss.get("/archive").get_data(as_text=True)
 boss.post("/archive", kind="file", id=str(fid), action="restore")
 check(no == 403 and gone and "WL one-pager" in anna.get("/library").get_data(as_text=True) and "Yes, archive it" in boss.get("/library").get_data(as_text=True) and "Yes, archive it" not in coord.get("/library").get_data(as_text=True),
       "management archives a file: it disappears for everyone, shows on the Archive page and comes back on restore; nobody else can archive")

@@ -379,6 +379,12 @@ def my_products():
     if g.user["role"] == "partner": mine = {r["product"] for r in visible_projects() if r["product"]}
     return [p for p in PRODUCTS if p in mine]
 
+FORMATS = ["PDF", "Document", "Video", "Image", "Other"]
+_EXT = {"pdf": "PDF", "mp4": "Video", "mov": "Video", "webm": "Video", "m4v": "Video", "avi": "Video", "mkv": "Video",
+        "png": "Image", "jpg": "Image", "jpeg": "Image", "gif": "Image", "webp": "Image", "svg": "Image"}
+_EXT.update({e: "Document" for e in ("doc", "docx", "txt", "md", "rtf", "odt", "ppt", "pptx", "key", "xls", "xlsx", "csv", "pages", "numbers")})
+def file_format(filename): return _EXT.get((filename or "").rsplit(".", 1)[-1].lower(), "Other")
+
 def product_customers(name):
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.product=?"
     if g.user["role"] == "partner": return []
@@ -418,16 +424,25 @@ def product(slug):
             return redirect(url_for("project", i=pid))
         return redirect(url_for("product", slug=slug, view="signed"))
     partner = g.user["role"] == "partner"
-    view = "signed" if partner else request.args.get("view", "negotiation")
-    if view not in ("negotiation", "signed"): view = "negotiation"
-    aud = ("Sales", "End users") if view == "negotiation" else ("Partners", "End users")
-    lib = [r for r in q("select * from library where current=1 and product=? order by category,ts desc", name)
-           if lib_visible(r) and r["audience"] in aud]
+    first = "docs" if name == "Original Pictures" else "signed" if partner else "negotiation"
+    view = request.args.get("view", first)
+    if view not in ("negotiation", "signed", "docs") or (partner and view == "negotiation"): view = first
+    # R-87: the "Documents" tab holds every file of the product (the place of opdata.cc), filtered by audience and by format.
+    # Files in the language of the site come first; the rest follow under "In other languages".
+    files = [r for r in q("select * from library where current=1 and product=? order by category,ts desc", name) if lib_visible(r)]
+    auds = [a for a in AUDIENCES if staff() or any(r["audience"] == a for r in files)]
+    aud = request.args.get("aud", ""); fmt = request.args.get("fmt", "")
+    fmts = [f for f in FORMATS if any(file_format(r["filename"]) == f for r in files)]
+    lib = [dict(r, fmt=file_format(r["filename"])) for r in files if (aud not in auds or r["audience"] == aud)]
+    lib = [r for r in lib if fmt not in fmts or r["fmt"] == fmt]
     custs = [c for c in product_customers(name) if c["status"] in ("pending", "approved", "company")]
     projs = {r["customer_id"]: r for r in visible_projects() if r["product"] == name and r["customer_id"]}
-    d = dict(card=product_card(name), view=view, partner=partner, lib=lib,
-             pack=[(c, any(r["category"] == c for r in lib)) for c in PACK], custs=[], stages=[], signed=[], markets=[])
-    if view == "negotiation":
+    d = dict(card=product_card(name), view=view, partner=partner, auds=auds, aud=aud if aud in auds else "", fmts=fmts, fmt=fmt if fmt in fmts else "",
+             lib=[r for r in lib if r["language"] == lang()], lib_other=[r for r in lib if r["language"] != lang()],
+             pack=[(c, any(r["category"] == c and r["audience"] in ("Sales", "End users") for r in files)) for c in PACK],
+             custs=[], stages=[], signed=[], markets=[])
+    if view == "docs": pass
+    elif view == "negotiation":
         d["custs"] = [c for c in custs if c["stage"] not in ("Signed", "Paid")]
         live = [c for c in d["custs"] if c["status"] != "pending"]
         d["stages"] = [(st, len([c for c in live if c["stage"] == st])) for st in STAGES[:4]]
@@ -1181,6 +1196,17 @@ def remind():
             send_mail(u["email"], f"{SITE}: reminders for today", body)
     print("reminders done")
 
+def tiny_pdf(text):
+    """A one-line PDF, for the sample files of the test site."""
+    body = ("BT /F1 14 Tf 60 760 Td (%s) Tj ET" % text.replace("\\", "").replace("(", "[").replace(")", "]")).encode("latin-1", "replace")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out = b"%PDF-1.4\n"; offs = []
+    for k, o in enumerate(objs): offs.append(len(out)); out += b"%d 0 obj\n" % (k + 1) + o + b"\nendobj\n"
+    xref = len(out); out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offs)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+
 def seed_demo():
     """Test sites only: if DEMO_PASSWORD is set and there are no users, create one login per role and sample data."""
     pw = os.environ.get("DEMO_PASSWORD")
@@ -1221,10 +1247,12 @@ def seed_demo():
                 ("Sample: Counselina introduction", "Counselina", "Introduction", "Sales"),
                 ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales"),
                 ("Sample: white-label contract draft", "White-label AI", "Contract draft", "Sales")):     # placeholder; the real draft goes on the production site
-            stored = secrets.token_hex(8) + "_sample.txt"
-            with open(os.path.join(UP, stored), "w") as f: f.write("Sample file for the test site. It stands in for: " + title[8:] + "\n")
+            text = "Sample file for the test site. It stands in for: " + title[8:]
+            ext = "pdf" if cat in ("Sales presentation", "Price list", "Contract draft") else "txt"      # two formats, so the format filter shows
+            stored = secrets.token_hex(8) + "_sample." + ext
+            with open(os.path.join(UP, stored), "wb") as f: f.write(tiny_pdf(text) if ext == "pdf" else (text + "\n").encode())
             ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,uploaded_by) "
-               "values(?,?,?,?,'en',0,'sample.txt',?,?,?)", title, prod, cat, aud, stored, now(), ids["admin"])
+               "values(?,?,?,?,'en',0,?,?,?,?)", title, prod, cat, aud, "sample." + ext, stored, now(), ids["admin"])
         pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", "Austria white-label app", c1, ids["partner"], now(), "White-label AI")
         new_steps(pid)
         state = {"Draft sent": "Done", "Partner signed": "Done", "We signed": "Done", "Signed file on record": "Done",

@@ -2,6 +2,12 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.8.0 (14 Dec 2026)
+- Product page: new "Documents" tab with every file of the product, filtered by audience and by format, in the
+  language of the site first (R-87). Files and the have / missing list moved there from the other two tabs.
+  Partners now have two tabs: "Signed partners" and "Documents".
+- Sample files on the test site are real one-line PDFs or text files, so the format filter can be seen. 104 checks pass.
+
 ## v0.7.0 (14 Dec 2026)
 - Archive and delete, for management only (R-86): an "Archive" control beside every file, contract, customer, payment
   and status page; an Archive page to restore; files, contracts and status pages can then be deleted for good.
