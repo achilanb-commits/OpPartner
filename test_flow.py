@@ -342,6 +342,27 @@ with A.app.app_context(): lim = A.q1("select max_idle from users where id=?", da
 coord.post(f"/people/{dana_id}", action="limit", max_idle="40")
 check("registered customers without a meeting" in r.get_data(as_text=True) and lim is None and "Registered." in dana.post("/customers", company="One Too Many NV", product="White-label AI").get_data(as_text=True),
       "the coordinator may raise a person's limit of customers without a meeting, never lower it under 30")
+# archive and delete (R-86): management only; hidden everywhere, restorable; files, contracts and status pages can then be deleted for good
+with A.app.app_context(): fid = A.q1("select id from library where title='WL one-pager'")["id"]
+no = coord.post("/archive", kind="file", id=str(fid), action="archive").status_code
+boss.post("/archive", kind="file", id=str(fid), action="archive", back="/library")
+gone = "WL one-pager" not in boss.get("/library").get_data(as_text=True) and "WL one-pager" not in anna.get("/product/white-label-ai").get_data(as_text=True) and "WL one-pager" in boss.get("/archive").get_data(as_text=True)
+boss.post("/archive", kind="file", id=str(fid), action="restore")
+check(no == 403 and gone and "WL one-pager" in anna.get("/library").get_data(as_text=True) and "Yes, archive it" in boss.get("/library").get_data(as_text=True) and "Yes, archive it" not in coord.get("/library").get_data(as_text=True),
+      "management archives a file: it disappears for everyone, shows on the Archive page and comes back on restore; nobody else can archive")
+boss.post("/archive", kind="customer", id="3", action="archive"); boss.post("/archive", kind="payment", id="2", action="archive")
+ap2 = anna.get("/payments").get_data(as_text=True); ac = anna.get("/customers").get_data(as_text=True)
+boss.post("/archive", kind="customer", id="3", action="restore"); boss.post("/archive", kind="payment", id="2", action="restore")
+with A.app.app_context(): st3 = A.q1("select status from customers where id=3")[0]
+check("Lead One Ltd" not in ac and "72.00" not in ap2 and st3 == "approved" and "72.00" in anna.get("/payments").get_data(as_text=True),
+      "an archived customer leaves the lists and an archived payment earns no commission; restoring brings back the earlier state")
+boss.post("/archive", kind="customer", id="3", action="archive"); boss.post("/archive", kind="customer", id="3", action="delete")
+boss.post("/archive", kind="file", id=str(fid), action="delete")
+with A.app.app_context(): kept = A.q1("select count(*) from customers where id=3")[0]; still = A.q1("select count(*) from library where id=?", fid)[0]
+boss.post("/archive", kind="customer", id="3", action="restore")
+boss.post("/archive", kind="file", id=str(fid), action="archive"); boss.post("/archive", kind="file", id=str(fid), action="delete")
+with A.app.app_context(): check(kept == 1 and still == 1 and A.q1("select count(*) from library where id=?", fid)[0] == 0 and A.q1("select count(*) from audit where action='deleted for good'")[0] == 1,
+      "deleting for good works only on an archived file, contract or status page, never on customers or payments, and is logged")
 z = boss.get("/export"); check(z.status_code == 200 and z.data[:2] == b"PK" and b"correct-horse" not in z.data, "export works, without passwords")
 boss.post(f"/people/{anna_id}", action="end", end=A.today())
 check("Sign in" in anna.get("/customers").get_data(as_text=True), "access is closed when a seller leaves")

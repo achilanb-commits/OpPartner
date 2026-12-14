@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
 <a class="back" href="{{url_for('product',slug=PM[p.product][0])+'?view=signed' if p.product in PM else url_for('home')}}">‹ {{p.product or t('Home')}}</a>
 <div class="hero"><h1>{{p.company or p.name}}</h1><p class="mut">{{p.name}}{% if p.partner %} · {{p.partner}}{% endif %}</p></div>
+{% with kind='project', id=p.id, back=url_for('home') %}{% include '_arch.html' %}{% endwith %}
 <div class="card"><h2>{{t('Overall progress')}}</h2><span class="bar big"><i style="width:{{(100*done/total)|int if total else 0}}%"></i></span>
 <p class="mut">{{done}} / {{total}} {{t('steps done')}}{% if now %} · {{t('Now')}}: {{t(now)}}{% endif %}</p>
 <div class="secnav">{% for s in secs %}<a href="#s{{loop.index}}"><b>{{s.done}}/{{s.steps|length}}</b>{{t(s.name)}}</a>{% endfor %}</div></div>

@@ -45,7 +45,11 @@ CATEGORIES = ["Introduction", "Video", "Questions and answers", "Product demo", 
               "Contract draft", "Policy", "Other"]
 AUDIENCES = ["Sales", "Partners", "End users"]
 STAGES = ["Introduced", "Meeting held", "Demo or price offer", "Contract negotiation", "Signed", "Paid"]
-STATUSES = ["pending", "approved", "company", "rejected", "released"]
+STATUSES = ["pending", "approved", "company", "rejected", "released", "archived"]
+# R-86: what management may archive (hide everywhere, keep on record, restore later): kind -> (table, column shown as its name)
+ARCHIVABLE = {"file": ("library", "title"), "customer": ("customers", "company"), "project": ("projects", "name"),
+              "document": ("documents", "title"), "payment": ("payments", "amount")}
+DELETABLE = ("file", "document", "project")       # these can also be deleted for good; customers and payments carry commission records and are only archived
 REPORT_KINDS = ["Contact", "Meeting", "Demo", "Price offer", "Contract negotiation"]
 DOC_KINDS = ["Signed contract", "Draft", "Amendment", "Company document", "Commission statement"]
 # A partner's status page has four sections, each with its own items (R-56)
@@ -149,6 +153,8 @@ def init_db():
         for col in ("partner_id", "share", "share_note", "rereg_ok"): add_col("customers", col)          # v0.6.0
         for col in ("checks", "notice_start", "last_day", "max_idle"): add_col("users", col)
         add_col("markets", "extended")
+        for tb in ("library", "customers", "projects", "documents", "payments"): add_col(tb, "archived")   # v0.7.0
+        add_col("customers", "prev_status")
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -221,7 +227,7 @@ def share_of(c, uid):
 
 def window_end(cid):
     """End of the Commission Window: 24 months from the first payment received (Policy 2). None before any payment."""
-    f = q1("select min(date) d from payments where customer_id=?", cid)["d"]
+    f = q1("select min(date) d from payments where customer_id=? and archived is null", cid)["d"]
     if not f: return None
     d = dt.date.fromisoformat(f[:10]); y, m = divmod(d.month - 1 + WINDOW_MONTHS, 12); y += d.year; m += 1
     return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1])).isoformat()
@@ -453,7 +459,7 @@ def advance_view(u):
     months = [dict(gs[m], rec=recs.get(m)) for m in range(1, ADVANCE_MONTHS + 1)]
     paid = sum(r["amount"] or 0 for r in recs.values() if r["paid_date"])
     earned = sum(commission(p, p, u["id"])[0] for p in q("select p.*,c.rate_one,c.rate_rec,c.seller_id,c.partner_id,c.share from payments p "
-                 "join customers c on c.id=p.customer_id where " + mine_sql(u["id"])))
+                 "join customers c on c.id=p.customer_id where p.archived is null and " + mine_sql(u["id"])))
     closing = add_months(dt.date.fromisoformat(u["start_date"]), CLOSING_MONTH).isoformat()
     return dict(months=months, paid=paid, earned=earned, open=max(0.0, paid - earned), closing=closing, closed=u["closed_on"],
                 unsigned=q1("select count(*) n from customers where seller_id=? and status='approved' and stage not in ('Signed','Paid')", u["id"])["n"])
@@ -490,7 +496,7 @@ def advance(i):
 @app.route("/summary")
 @need("admin", "coordinator")
 def summary():
-    since = plus(-7); base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where "
+    since = plus(-7); base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.status!='archived' and "
     quiet = []
     for u in q("select * from users where active=1 and role in ('employee','seller','specialist') order by name"):
         last = q1("select max(date(ts)) d from reports where user_id=?", u["id"])["d"]
@@ -503,9 +509,9 @@ def summary():
         signed=q(base + "c.stage in ('Signed','Paid') and date(c.stage_ts)>=? order by c.stage_ts desc", since),
         pending=q(base + "c.status='pending' order by c.ts"),
         ending=q(base + "c.status='approved' and c.stage not in ('Signed','Paid') and c.owner_until<=? order by c.owner_until", plus(10)),
-        pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where p.date>=? order by p.date desc", since),
+        pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where p.archived is null and p.date>=? order by p.date desc", since),
         stuck=q("select s.name,s.updated,s.note,p.id pid,p.name pname from steps s join projects p on p.id=s.project_id "
-                "where s.status='In progress' and date(s.updated)<=? order by s.updated", plus(-14)))
+                "where p.archived is null and s.status='In progress' and date(s.updated)<=? order by s.updated", plus(-14)))
 
 # ---------- search (R-58) ----------
 PRODUCT_WORDS = {"White-label AI": ("whitelabel", "وایت لیبل", "وایت‌لیبل"), "Counselina": ("کانسلینا", "کانسلینا حقوقی"),
@@ -527,7 +533,8 @@ def search():
         d["products"] = [product_card(p) for p in my_products() if hit(also(p))]
         if role != "partner":
             base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
-            rows = q(base) if staff() else q(base + " where " + mine_sql(g.user["id"]))
+            base += " where c.status!='archived'"
+            rows = q(base) if staff() else q(base + " and " + mine_sql(g.user["id"]))
             d["custs"] = [c for c in rows if hit(c["company"], c["contact"], c["market"], c["country"], also(c["product"]))][:30]
         if staff():
             d["people"] = [u for u in q("select * from users") if hit(u["name"], u["email"])][:30]
@@ -557,8 +564,8 @@ def me():
     return render_template("me.html", ndis=len(my_disputes()), gates=gates(g.user) if g.user["role"] == "specialist" else None, adv=advance_view(g.user),
         nc=n("select count(*) n from customers where seller_id=? and status in ('pending','approved','company')"),
         nr=n("select count(*) n from reports where user_id=?"),
-        np=n("select count(*) n from payments p join customers c on c.id=p.customer_id where c.seller_id=?"),
-        nd=n("select count(*) n from documents where owner_id=?"))
+        np=n("select count(*) n from payments p join customers c on c.id=p.customer_id where c.seller_id=? and p.archived is null"),
+        nd=n("select count(*) n from documents where owner_id=? and archived is null"))
 
 # ---------- library ----------
 def lib_visible(row):
@@ -673,7 +680,7 @@ def person(i):
             audit("onboarding approved", u["email"])
             flash(t("Approved. Send the contract for signature through DocuSign, then upload the signed copy here."))
         elif a == "activate" and u["status"] == "awaiting_signature":
-            if not q1("select 1 from documents where owner_id=? and kind='Signed contract'", i):
+            if not q1("select 1 from documents where owner_id=? and kind='Signed contract' and archived is null", i):
                 flash(t("Upload the signed contract first."))
             elif u["role"] in ("employee", "seller", "specialist") and MUST_CHECK not in json.loads(u["checks"] or "{}"):
                 flash(t("Tick the sanctions check in the checklist first."))
@@ -699,7 +706,7 @@ def person(i):
                request.form.get("notice_start") or None, request.form.get("last_day") or None, i)
             audit("transition dates recorded", u["email"]); flash(t("Saved."))
         elif a == "contract_a" and admin() and u["role"] == "employee" and u["last_day"]:      # 10.2(e)
-            if q1("select count(*) n from documents where owner_id=? and kind='Signed contract'", i)["n"] < 2:
+            if q1("select count(*) n from documents where owner_id=? and kind='Signed contract' and archived is null", i)["n"] < 2:
                 flash(t("Upload the signed Contract A first."))
             else:
                 ex("update users set role='seller',rate_group='seller',contract_type='A' where id=?", i)
@@ -710,10 +717,10 @@ def person(i):
             audit("user edited", u["email"]); flash(t("Saved."))
         return redirect(url_for("person", i=i))
     audit("viewed personal and bank details", u["email"])
-    return render_template("person.html", p=u, docs=q("select * from documents where owner_id=? order by ts desc", i),
-                           custs=q("select * from customers where seller_id=? order by ts desc", i),
+    return render_template("person.html", p=u, docs=q("select * from documents where owner_id=? and archived is null order by ts desc", i),
+                           custs=q("select * from customers where seller_id=? and status!='archived' order by ts desc", i),
                            reps=q("select r.*,c.company from reports r left join customers c on c.id=r.customer_id where r.user_id=? order by r.ts desc limit 20", i),
-                           pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where c.seller_id=? order by p.date desc", i),
+                           pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where c.seller_id=? and p.archived is null order by p.date desc", i),
                            projs=[r for r in visible_projects() if r["partner_id"] == i], adv=advance_view(u),
                            CHECKS=CHECKS, checks=json.loads(u["checks"] or "{}"), MUST_CHECK=MUST_CHECK, limit=int(u["max_idle"] or MAX_NO_MEETING),
                            introducer=q1("select name from users where id=?", u["introduced_by"]) if u["introduced_by"] else None,
@@ -757,9 +764,9 @@ def documents():
             audit("document upload", f'{fm["kind"]} for user {fm["owner_id"]}'); flash(t("Saved."))
         return redirect(request.form.get("back") or url_for("documents"))
     if staff():
-        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id order by d.ts desc")
+        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id where d.archived is null order by d.ts desc")
     else:
-        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id where owner_id=? "
+        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id where d.archived is null and owner_id=? "
                  "order by d.ts desc", g.user["id"])
     return render_template("documents.html", rows=rows, DOC_KINDS=DOC_KINDS,
                            users=q("select id,name,email from users order by name") if staff() else [])
@@ -768,7 +775,7 @@ def documents():
 @need()
 def document_get(i):
     d = q1("select * from documents where id=?", i)
-    if not d or not (staff() or d["owner_id"] == g.user["id"]): abort(404)
+    if not d or not (staff() or d["owner_id"] == g.user["id"]) or (d["archived"] and not admin()): abort(404)
     audit("document opened", d["title"])
     return send_from_directory(UP, d["stored"], download_name=d["filename"], as_attachment=False)
 
@@ -812,7 +819,8 @@ def customers():
                 flash(t("Note: this market is under negotiation with another customer until {date}.", date=mrow["hold_until"] or "-"))
         return redirect(url_for("customers"))
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
-    rows = q(base + " order by c.ts desc") if staff() else q(base + " where " + mine_sql(g.user["id"]) + " order by c.ts desc")
+    base += " where c.status!='archived'"
+    rows = q(base + " order by c.ts desc") if staff() else q(base + " and " + mine_sql(g.user["id"]) + " order by c.ts desc")
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
     return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p != "Original Pictures"], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
@@ -895,7 +903,7 @@ def customer(i):
                            sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist') and id!=? order by name", c["seller_id"]) if staff() else [],
                            notes=q("select n.*,u.name who from notes n join users u on u.id=n.user_id where customer_id=? order by ts desc", i),
                            reps=q("select r.*,u.name who from reports r join users u on u.id=r.user_id where customer_id=? order by ts desc", i),
-                           pays=q("select * from payments where customer_id=? order by date desc", i))
+                           pays=q("select * from payments where customer_id=? and archived is null order by date desc", i))
 
 # ---------- ownership disputes (Policy 5.13, R-68) ----------
 def my_disputes():
@@ -987,7 +995,7 @@ def visible_projects():
     base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,p.requests,coalesce(p.product,c.product) product,c.company,c.seller_id,c.partner_id cpartner,"
             "pu.name partner from projects p left join customers c on c.id=p.customer_id "
             "left join users pu on pu.id=p.partner_id")
-    rows = q(base + " order by p.ts desc")
+    rows = q(base + " where p.archived is null order by p.ts desc")
     if staff(): return rows
     return [r for r in rows if g.user["id"] in (r["partner_id"], r["seller_id"]) or str(g.user["id"]) == str(r["cpartner"] or "")]
 
@@ -1005,7 +1013,7 @@ def projects():
         new_steps(pid)
         audit("project created", fm["name"]); return redirect(url_for("project", i=pid))
     return render_template("projects.html", rows=visible_projects(), PRODUCTS=PRODUCTS,
-                           custs=q("select id,company from customers where stage in ('Signed','Paid')") if staff() else [],
+                           custs=q("select id,company from customers where stage in ('Signed','Paid') and status!='archived'") if staff() else [],
                            partners=q("select id,name from users where role='partner'") if staff() else [])
 
 def new_steps(pid):
@@ -1037,8 +1045,8 @@ def project(i):
         secs.append(dict(name=sec, steps=mine, done=len([x for x in mine if x["status"] == "Done"])))
     mine_or_staff = staff() or p["partner_id"] == g.user["id"]
     return render_template("project.html", p=p, secs=secs, STEP_STATUS=STEP_STATUS, **progress(i),
-        pays=q("select * from payments where customer_id=? order by date desc", p["customer_id"]) if p["customer_id"] else [],
-        docs=q("select * from documents where owner_id=? and kind in ('Signed contract','Amendment') order by ts desc", p["partner_id"])
+        pays=q("select * from payments where customer_id=? and archived is null order by date desc", p["customer_id"]) if p["customer_id"] else [],
+        docs=q("select * from documents where owner_id=? and kind in ('Signed contract','Amendment') and archived is null order by ts desc", p["partner_id"])
              if p["partner_id"] and mine_or_staff else [],
         partners=q("select id,name from users where role='partner' order by name") if staff() else [])
 
@@ -1060,7 +1068,8 @@ def payments():
         return redirect(url_for("payments"))
     base = ("select p.*,c.company,c.rate_one,c.rate_rec,c.seller_id,c.partner_id,c.share,u.name seller from payments p join customers c on "
             "c.id=p.customer_id join users u on u.id=c.seller_id")
-    rows = q(base + " order by p.date desc") if staff() else q(base + " where " + mine_sql(g.user["id"]) + " order by p.date desc")
+    base += " where p.archived is null"
+    rows = q(base + " order by p.date desc") if staff() else q(base + " and " + mine_sql(g.user["id"]) + " order by p.date desc")
     out = []
     for p in rows:
         com, part, outside = commission(p, p, None if staff() else g.user["id"])
@@ -1091,6 +1100,38 @@ def markets():
             audit("market updated", fm["country"] + " " + fm["status"])
         return redirect(url_for("markets"))
     return render_template("markets.html", rows=q("select * from markets order by country"), MARKET_STATUS=MARKET_STATUS)
+
+# ---------- archive (R-86): management hides a wrong or old entry; nothing is destroyed, everything can be restored ----------
+@app.route("/archive", methods=["GET", "POST"])
+@need("admin")
+def archive():
+    if request.method == "POST":
+        fm = request.form; kind = fm.get("kind"); a = fm.get("action")
+        if kind not in ARCHIVABLE: abort(400)
+        tb, col = ARCHIVABLE[kind]; row = q1(f"select * from {tb} where id=?", fm.get("id") or 0)
+        if not row: abort(404)
+        if a == "archive" and not row["archived"]:
+            if kind == "customer": ex("update customers set archived=?,prev_status=status,status='archived' where id=?", now(), row["id"])
+            elif kind == "file": ex("update library set archived=?,current=0 where id=?", now(), row["id"])
+            else: ex(f"update {tb} set archived=? where id=?", now(), row["id"])
+            audit("archived", f"{kind} {row['id']}: {row[col]}"); flash(t("Archived. It is hidden everywhere and can be restored from the Archive page."))
+        elif a == "restore" and row["archived"]:
+            if kind == "customer": ex("update customers set archived=null,status=coalesce(prev_status,'released'),prev_status=null where id=?", row["id"])
+            elif kind == "file": ex("update library set archived=null,current=1 where id=?", row["id"])
+            else: ex(f"update {tb} set archived=null where id=?", row["id"])
+            audit("restored from archive", f"{kind} {row['id']}: {row[col]}"); flash(t("Restored."))
+        elif a == "delete" and row["archived"] and kind in DELETABLE:      # second step, from the Archive page only; cannot be undone
+            if kind == "project": ex("delete from steps where project_id=?", row["id"])
+            elif row["stored"] and os.path.exists(os.path.join(UP, row["stored"])): os.remove(os.path.join(UP, row["stored"]))
+            ex(f"delete from {tb} where id=?", row["id"])
+            audit("deleted for good", f"{kind} {row['id']}: {row[col]}"); flash(t("Deleted for good."))
+        back = fm.get("back", "")
+        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("archive"))
+    groups = []
+    for kind, (tb, col) in ARCHIVABLE.items():
+        extra = ",(select company from customers c where c.id=x.customer_id) company" if kind in ("payment", "project") else ""
+        groups.append((kind, col, q(f"select x.*{extra} from {tb} x where x.archived is not null order by x.archived desc")))
+    return render_template("archive.html", groups=groups, DELETABLE=DELETABLE)
 
 # ---------- admin ----------
 @app.route("/log")

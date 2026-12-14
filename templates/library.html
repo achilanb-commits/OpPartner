@@ -5,7 +5,7 @@
 <select name="language"><option value="">{{t('All languages')}}</option>{% for k,v in LANGS.items() %}<option value="{{k}}" {{'selected' if f.language==k}}>{{v}}</option>{% endfor %}</select>
 <button>{{t('Filter')}}</button></form>
 <div class="card scroll"><table><tr><th>{{t('Title')}}</th><th>{{t('Product')}}</th><th>{{t('Type')}}</th><th>{{t('Language')}}</th><th>{{t('Updated')}}</th></tr>
-{% for r in rows %}<tr><td><a href="{{url_for('library_get',i=r.id)}}" target="_blank">{{r.title}}</a>{% if r.internal %} <span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %} <span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</td><td>{{r.product}}</td><td>{{t(r.category)}}</td><td>{{r.language|upper}}</td><td>{{r.ts[:10]}}</td></tr>
+{% for r in rows %}<tr><td><a href="{{url_for('library_get',i=r.id)}}" target="_blank">{{r.title}}</a>{% if r.internal %} <span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %} <span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</td><td>{{r.product}}</td><td>{{t(r.category)}}</td><td>{{r.language|upper}}</td><td>{{r.ts[:10]}}{% with kind='file', id=r.id, back=url_for('library') %}{% include '_arch.html' %}{% endwith %}</td></tr>
 {% else %}<tr><td colspan="5" class="mut">{{t('None.')}}</td></tr>{% endfor %}</table></div>
 {% if staff %}<details class="card"><summary>{{t('Add or replace an item')}}</summary><form method="post" action="{{url_for('library_new')}}" enctype="multipart/form-data">{{m.tok()}}
 <div class="grid"><div><label>{{t('Title')}}</label><input name="title" required></div>

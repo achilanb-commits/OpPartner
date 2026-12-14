@@ -395,6 +395,18 @@ _ROWS = [
 ("Type of seller","Art des Verkäufers","نوع البائع","نوع فروشنده","Satıcı türü"),
 ("Name of the seller","Name des Verkäufers","اسم البائع","نام فروشنده","Satıcının adı"),
 ("This product is not in the contract of this person.","Dieses Produkt steht nicht im Vertrag dieser Person.","هذا المنتج ليس ضمن عقد هذا الشخص.","این محصول در قرارداد این فرد نیست.","Bu ürün bu kişinin sözleşmesinde yok."),
+("Archive","Archiv","الأرشيف","بایگانی","Arşiv"),
+("archived","archiviert","مؤرشف","بایگانی‌شده","arşivlendi"),
+("It disappears everywhere but is kept on record. Management can restore it.","Es verschwindet überall, bleibt aber gespeichert. Die Geschäftsführung kann es wiederherstellen.","يختفي من كل مكان لكنه يبقى محفوظاً. يمكن للإدارة استعادته.","از همه‌جا برداشته می‌شود ولی نگه داشته می‌شود. مدیریت می‌تواند آن را برگرداند.","Her yerden kaybolur ama kayıtta kalır. Yönetim geri getirebilir."),
+("Yes, archive it","Ja, archivieren","نعم، أرشفه","بله، بایگانی شود","Evet, arşivle"),
+("Archived. It is hidden everywhere and can be restored from the Archive page.","Archiviert. Es ist überall ausgeblendet und kann auf der Archivseite wiederhergestellt werden.","تمت الأرشفة. أُخفي من كل مكان ويمكن استعادته من صفحة الأرشيف.","بایگانی شد. از همه‌جا پنهان است و از صفحهٔ بایگانی برمی‌گردد.","Arşivlendi. Her yerde gizlendi; Arşiv sayfasından geri getirilebilir."),
+("Restored.","Wiederhergestellt.","تمت الاستعادة.","برگردانده شد.","Geri getirildi."),
+("Restore","Wiederherstellen","استعادة","برگرداندن","Geri getir"),
+("Things management has archived. They are hidden everywhere else. Nothing is destroyed.","Was die Geschäftsführung archiviert hat. Es ist sonst überall ausgeblendet. Nichts wird vernichtet.","ما أرشفته الإدارة. مخفي في كل مكان آخر. لا يُتلف شيء.","چیزهایی که مدیریت بایگانی کرده است. جای دیگری دیده نمی‌شوند. چیزی از بین نمی‌رود.","Yönetimin arşivledikleri. Başka hiçbir yerde görünmez. Hiçbir şey yok edilmez."),
+("Delete for good","Endgültig löschen","حذف نهائي","حذف همیشگی","Kalıcı olarak sil"),
+("This cannot be undone.","Das kann nicht rückgängig gemacht werden.","لا يمكن التراجع عن هذا.","این کار برگشت ندارد.","Bu geri alınamaz."),
+("Yes, delete for good","Ja, endgültig löschen","نعم، احذف نهائياً","بله، برای همیشه حذف شود","Evet, kalıcı olarak sil"),
+("Deleted for good.","Endgültig gelöscht.","تم الحذف نهائياً.","برای همیشه حذف شد.","Kalıcı olarak silindi."),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:

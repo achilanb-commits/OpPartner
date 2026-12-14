@@ -1,6 +1,6 @@
 # Handoff to the technical owner (Mahdi)
 
-Version v0.6.7, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
+Version v0.7.0, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
 
 ## What you are receiving
 A working first version of the OP Partner platform: the site that runs the commission sales network
@@ -16,7 +16,7 @@ Read these four files first, in this order:
 | File | What it tells you |
 | --- | --- |
 | `REQUIREMENTS.md` | Every decision of the owner, one line each, with an honest status and the evidence |
-| `test_flow.py` | 98 end-to-end checks. What is tested is here, and nothing else is claimed as tested |
+| `test_flow.py` | 101 end-to-end checks. What is tested is here, and nothing else is claimed as tested |
 | `README.md` | How to run it and which environment variables exist |
 | `CHANGELOG.md` | What changed in each version |
 
@@ -25,7 +25,7 @@ The business rules come from the Sales Network Policy (SN-01). The owner has the
 ## What it is, and what it is not
 It is a **working prototype with real server-side logic**, not a production system.
 
-What is real: 15 database tables; 31 server routes; login with password plus a 6-digit code; six roles with access
+What is real: 15 database tables; 32 server routes; login with password plus a 6-digit code; six roles with access
 checks on the server; the Register rules (90-day ownership, 30-day extensions, 60-day market hold, rate lock,
 duplicate check that never names the owner); advances; disputes; shared deals; the commission window.
 `python test_flow.py` proves these on a fresh database.
@@ -48,7 +48,7 @@ What is not production-grade, and is yours to decide:
 
 ## Bringing it up
 1. Clone the repository. `pip install -r requirements.txt`. Run `python test_flow.py`: it must end with
-   "ALL 98 CHECKS PASSED".
+   "ALL 101 CHECKS PASSED".
 2. Follow "Put it on a server" in `README.md`: HTTPS in front, `gunicorn`, the environment variables, the daily
    `flask --app app remind`.
 3. Create the first admin with `flask --app app create-admin`, then invite everyone else from the People pages.

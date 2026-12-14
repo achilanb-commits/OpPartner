@@ -6,7 +6,7 @@
 <a href="{{url_for('summary')}}"><b>{{t('Weekly summary')}}</b></a>
 <a href="{{url_for('customers')}}">{{t('All customers')}}</a><a href="{{url_for('reports')}}">{{t('All reports')}}</a><a href="{{url_for('payments')}}">{{t('All payments')}}</a>
 <a href="{{url_for('disputes')}}">{{t('Disputes')}}</a><a href="{{url_for('projects')}}">{{t('All projects')}}</a><a href="{{url_for('markets')}}">{{t('Markets')}}</a><a href="{{url_for('documents')}}">{{t('All contracts')}}</a>
-{% if admin %}<a href="{{url_for('audit_log')}}">{{t('Log')}}</a><a href="{{url_for('export')}}">{{t('Export all data')}}</a>{% endif %}</div></div>{% endif %}
+{% if admin %}<a href="{{url_for('archive')}}">{{t('Archive')}}</a><a href="{{url_for('audit_log')}}">{{t('Log')}}</a><a href="{{url_for('export')}}">{{t('Export all data')}}</a>{% endif %}</div></div>{% endif %}
 {% if admin or role not in ('admin','coordinator') %}<details class="card"><summary>{{t('Invite a new person')}}</summary><form method="post" action="{{url_for('people')}}">{{m.tok()}}<input type="hidden" name="role" value="{{role}}"><div class="grid">
 <div><label>{{t('Email')}}</label><input name="email" type="email" required></div><div><label>{{t('Name')}}</label><input name="name"></div>
 <div><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if (role=='employee' and r=='employee') or (role in ('seller','specialist') and r=='seller')}}>{{t(r)}}</option>{% endfor %}</select></div>

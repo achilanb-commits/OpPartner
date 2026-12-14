@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Contracts')}}</h1>
 <div class="card scroll"><table><tr><th>{{t('Title')}}</th><th>{{t('Type')}}</th>{% if staff %}<th>{{t('Name')}}</th>{% endif %}<th>{{t('Date')}}</th></tr>
-{% for d in rows %}<tr><td><a href="{{url_for('document_get',i=d.id)}}" target="_blank">{{d.title}}</a></td><td>{{t(d.kind)}}</td>{% if staff %}<td>{{d.owner}}</td>{% endif %}<td>{{d.ts[:10]}}</td></tr>{% else %}<tr><td colspan="4" class="mut">{{t('None.')}}</td></tr>{% endfor %}</table></div>
+{% for d in rows %}<tr><td><a href="{{url_for('document_get',i=d.id)}}" target="_blank">{{d.title}}</a></td><td>{{t(d.kind)}}</td>{% if staff %}<td>{{d.owner}}</td>{% endif %}<td>{{d.ts[:10]}}{% with kind='document', id=d.id, back=url_for('documents') %}{% include '_arch.html' %}{% endwith %}</td></tr>{% else %}<tr><td colspan="4" class="mut">{{t('None.')}}</td></tr>{% endfor %}</table></div>
 {% if staff %}<details class="card"><summary>{{t('Upload a document')}}</summary><form method="post" enctype="multipart/form-data">{{m.tok()}}<div class="grid">
 <div><label>{{t('Name')}}</label><select name="owner_id">{% for u in users %}<option value="{{u.id}}">{{u.name or u.email}}</option>{% endfor %}</select></div>
 <div><label>{{t('Type')}}</label><select name="kind">{% for k in DOC_KINDS %}<option value="{{k}}">{{t(k)}}</option>{% endfor %}</select></div>

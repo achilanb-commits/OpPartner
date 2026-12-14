@@ -2,6 +2,11 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.7.0 (14 Dec 2026)
+- Archive and delete, for management only (R-86): an "Archive" control beside every file, contract, customer, payment
+  and status page; an Archive page to restore; files, contracts and status pages can then be deleted for good.
+  Every such action is in the log. 101 checks pass.
+
 ## v0.6.7 (14 Dec 2026)
 - A customer can be registered only for a product that is in the seller's contract; the form lists only those
   products (R-85, Policy 3.3). 98 checks pass.

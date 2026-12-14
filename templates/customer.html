@@ -18,6 +18,7 @@
 {% if c.status in ('approved','company') %}<div class="card"><h2>{{t('Stage')}}</h2><form method="post">{{m.tok()}}<input type="hidden" name="action" value="stage">
 {% for s in STAGES %}<button class="{{'' if s==c.stage else 'lite'}}" name="stage" value="{{s}}">{{t(s)}}</button> {% endfor %}</form>
 <h2>{{t('Next follow-up')}}</h2><form method="post" class="row">{{m.tok()}}<input type="hidden" name="action" value="followup"><input type="date" name="date" value="{{c.next_followup or ''}}"><button>{{t('Save')}}</button></form></div>{% endif %}
+{% with kind='customer', id=c.id, back=url_for('customers') %}{% include '_arch.html' %}{% endwith %}
 <div class="card"><h2>{{t('Notes')}}</h2><form method="post">{{m.tok()}}<input type="hidden" name="action" value="note"><textarea name="text" required></textarea><button>{{t('Add note')}}</button></form>
 {% for n in notes %}<p>{{n.text}}<br><span class="mut">{{n.who}} · {{n.ts[:10]}}</span></p>{% endfor %}</div>
 <div class="card"><h2>{{t('Reports')}}</h2>{% for r in reps %}<p><b>{{t(r.kind)}}</b>: {{r.result}}{% if r.next_step %}<br>{{t('Next step')}}: {{r.next_step}}{% endif %}<br><span class="mut">{{r.who}} · {{r.ts[:10]}}</span></p>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>

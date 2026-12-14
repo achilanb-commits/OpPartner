@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t('Archive')}}</h1><p class="mut">{{t('Things management has archived. They are hidden everywhere else. Nothing is destroyed.')}}</p></div>
+{% set titles = {'file':'Library','customer':'Customers','project':'Projects','document':'Contracts','payment':'Payments'} %}
+{% for kind,col,rows in groups %}<div class="card"><h2>{{t(titles[kind])}} <span class="count">{{rows|length}}</span></h2>
+{% for r in rows %}<div class="line"><b>{% if kind=='payment' %}{{'%.2f'|format(r.amount)}} {{r.currency}}{% else %}{{r[col]}}{% endif %}</b><span class="mut">{% if r.company and kind in ('payment','project') %}{{r.company}} · {% endif %}{{r.product if kind in ('file','customer','project') else ''}} · {{t('archived')}} {{r.archived[:10]}}</span>
+<form method="post">{{m.tok()}}<input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="id" value="{{r.id}}"><input type="hidden" name="action" value="restore"><input type="hidden" name="back" value="{{url_for('archive')}}"><button class="small lite">{{t('Restore')}}</button></form>
+{% if kind in DELETABLE %}<details class="arch"><summary class="mut">{{t('Delete for good')}}</summary><form method="post">{{m.tok()}}<input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="id" value="{{r.id}}"><input type="hidden" name="action" value="delete"><span class="mut">{{t('This cannot be undone.')}}</span> <button class="small bad">{{t('Yes, delete for good')}}</button></form></details>{% endif %}</div>
+{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>{% endfor %}{% endblock %}

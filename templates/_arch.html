@@ -1,0 +1,2 @@
+{% if admin %}<details class="arch"><summary class="mut">{{t('Archive')}}</summary><form method="post" action="{{url_for('archive')}}"><input type="hidden" name="csrf" value="{{csrf()}}"><input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="id" value="{{id}}"><input type="hidden" name="back" value="{{back}}"><input type="hidden" name="action" value="archive">
+<span class="mut">{{t('It disappears everywhere but is kept on record. Management can restore it.')}}</span> <button class="small bad">{{t('Yes, archive it')}}</button></form></details>{% endif %}

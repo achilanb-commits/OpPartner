@@ -13,7 +13,7 @@ Built to PRD v1 of 14 Dec 2026. Python 3.10+, Flask, SQLite. No build step.
     ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='at-least-10-chars' flask --app app create-admin
     flask --app app run
 
-`python test_flow.py` runs the end-to-end checks (98 at v0.6.7) in a temporary folder.
+`python test_flow.py` runs the end-to-end checks (101 at v0.7.0) in a temporary folder.
 
 ## Put it on a server
 
