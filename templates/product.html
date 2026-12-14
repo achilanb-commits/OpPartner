@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<a class="back" href="{{url_for('home')}}">‹ {{t('Home')}}</a>
+<div class="phead" style="--c:{{card.color}}">{{m.ico(card, 56)}}<div><h1>{{card.name}}</h1>
+<p class="mut">{% if not partner %}{{card.customers}} {{t('Customers')}} · {% endif %}{{card.projects}} {{t('Projects')}} · {{card.nfiles}} {{t('files')}}</p></div></div>
+{% if not partner %}<div class="tabs"><a class="{{'on' if view=='sales'}}" href="?view=sales">{{t('Sales')}}</a><a class="{{'on' if view=='partners'}}" href="?view=partners">{{t('Partners')}}</a></div>{% endif %}
+
+{% if view=='sales' and card.name!='Original Pictures' %}
+<div class="card"><h2>{{t('Where the deals stand')}}</h2><div class="pipe">{% for st,n in stages %}<div class="{{'has' if n}}"><b>{{n}}</b><span>{{t(st)}}</span></div>{% endfor %}</div></div>
+<div class="card"><h2>{{t('Customers')}} <a class="btn small" href="{{url_for('customers')}}">+ {{t('Register a customer')}}</a></h2>
+{% for c in custs %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{t(c.stage)}}{% if c.market %} · {{c.market}}{% endif %}{% if staff %} · {{c.seller}}{% endif %}</span>{{m.st(c.status)}}</a>{% else %}<p class="mut">{{t('No customers for this product yet.')}}</p>{% endfor %}</div>
+{% endif %}
+
+{% if view=='partners' %}
+<div class="card"><h2>{{t('Projects')}}</h2>{% for p in projs %}<a class="line col" href="{{url_for('project',i=p.id)}}"><span class="rowx"><b>{{p.name}}</b><span class="mut">{{p.who}}</span></span>
+<span class="bar"><i style="width:{{(100*p.done/p.total)|int if p.total else 0}}%"></i></span><span class="mut">{{p.done}} / {{p.total}} {{t('steps done')}}{% if p.now %} · {{t('Now')}}: {{t(p.now)}}{% endif %}</span></a>
+{% else %}<p class="mut">{{t('No projects for this product yet.')}}</p>{% endfor %}</div>
+{% if markets %}<div class="card"><h2>{{t('Markets')}}</h2>{% for r in markets %}<div class="line"><b>{{r.country}}</b><span class="mut">{{r.hold_until or r.note or ''}}</span>{{m.st(r.status)}}</div>{% endfor %}
+<p class="mut">{{t('White-label AI: one partner per market. Countries not listed are open.')}}</p></div>{% endif %}
+{% endif %}
+
+<div class="card"><h2>{{t('What we have and what is missing')}}</h2><div class="pack">{% for c,have in pack %}<span class="{{'yes' if have else 'no'}}">{{'✓' if have else '○'}} {{t(c)}}</span>{% endfor %}</div>
+{% for r in lib %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}</a>{% else %}<p class="mut">{{t('No files for this view yet.')}}</p>{% endfor %}
+{% if staff %}<p><a class="btn small lite" href="{{url_for('library',product=card.name)}}">{{t('Add or replace an item')}}</a></p>{% endif %}</div>
+{% endblock %}

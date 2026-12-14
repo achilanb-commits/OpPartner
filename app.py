@@ -29,6 +29,17 @@ ROLE_NAMES = {"admin": "Management", "coordinator": "Coordinator", "employee": "
               "partner": "Partner"}
 RATE_GROUPS = ["seller", "referrer", "employee"]
 PRODUCTS = ["White-label AI", "Counselina", "AI Content Signer", "StickyCapture", "OP Capture SDK", "Original Pictures"]
+# slug, colour and icon (24x24 stroke paths) of each product, used by the product pages
+PRODUCT_META = {
+    "White-label AI": ("white-label-ai", "#5b5bd6", '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
+    "Counselina": ("counselina", "#0f9d8a", '<path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-2.5 6a3 3 0 0 0 5 0L5 8Zm14 0-2.5 6a3 3 0 0 0 5 0L19 8Z"/>'),
+    "AI Content Signer": ("ai-content-signer", "#0b1826", '<path d="M12 3l2.5 2 3.2-.2.8 3.1 2.5 2-1.5 2.8.4 3.2-3 .9-1.7 2.7-3.2-1-3.2 1-1.7-2.7-3-.9.4-3.2L2.9 9.9l2.5-2 .8-3.1 3.2.2L12 3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),
+    "StickyCapture": ("stickycapture", "#e5484d", '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8l-6 6H6a2 2 0 0 1-2-2V6Z"/><path d="M20 14h-4a2 2 0 0 0-2 2v4"/>'),
+    "OP Capture SDK": ("op-capture-sdk", "#2f7a96", '<path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/>'),
+    "Original Pictures": ("original-pictures", "#4aa3c7", '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
+}
+SLUGS = {v[0]: k for k, v in PRODUCT_META.items()}
+PACK = ["Introduction", "Product demo", "Sales presentation", "Price list", "Contract draft"]   # what a complete pack holds
 CATEGORIES = ["Introduction", "Product demo", "Sales presentation", "Price list", "Certificate",
               "Contract draft", "Policy", "Other"]
 AUDIENCES = ["Sales", "Partners", "End users"]
@@ -64,7 +75,7 @@ create table if not exists customers(id integer primary key, ts text, seller_id 
 create table if not exists notes(id integer primary key, customer_id integer, ts text, user_id integer, text text);
 create table if not exists reports(id integer primary key, ts text, user_id integer, customer_id integer,
  kind text, result text, next_step text);
-create table if not exists projects(id integer primary key, name text, customer_id integer, partner_id integer, ts text);
+create table if not exists projects(id integer primary key, name text, customer_id integer, partner_id integer, ts text, product text);
 create table if not exists steps(id integer primary key, project_id integer, idx integer, name text,
  status text default 'Not started', date text, note text, updated text);
 create table if not exists payments(id integer primary key, customer_id integer, amount real, currency text,
@@ -98,6 +109,8 @@ def plus(days, start=None):
 def init_db():
     with app.app_context():
         db().executescript(SCHEMA)
+        if "product" not in [r[1] for r in db().execute("pragma table_info(projects)")]:      # databases made before v0.2.0
+            db().execute("alter table projects add column product text"); db().commit()
         if not q1("select 1 from rates"):
             for grp, a, b in (("seller", 15, 7), ("referrer", 7.5, 3.5), ("employee", 7.5, 3.5)):
                 ex("insert into rates(rate_group,one_time,recurring,effective,note,ts) values(?,?,?,?,?,?)",
@@ -194,7 +207,7 @@ def _ctx():
         if admin(): nav += [("audit_log", "Log")]
         nav += [("account", "Account")]
     return dict(t=t, user=u, lang=lang(), rtl=lang() in RTL, csrf=csrf, nav=nav, staff=staff(), admin=admin(),
-                sells=sells(), SITE=SITE, LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
+                sells=sells(), SITE=SITE, PM=PRODUCT_META, LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
 
 @app.after_request
 def _after(resp):
@@ -285,7 +298,54 @@ def home():
                          "where c.status='pending' order by c.ts")
         d["onboard"] = q("select * from users where status in ('submitted','awaiting_signature') order by created")
     d["projects"] = visible_projects()
+    d["products"] = [product_card(p) for p in my_products()]
     return render_template("home.html", **d)
+
+# ---------- products (the main way to find things) ----------
+def my_products():
+    if staff(): return PRODUCTS
+    mine = {p.strip() for p in (g.user["products"] or "").split(",") if p.strip()}
+    if g.user["role"] == "partner": mine = {r["product"] for r in visible_projects() if r["product"]}
+    return [p for p in PRODUCTS if p in mine]
+
+def product_customers(name):
+    base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.product=?"
+    if g.user["role"] == "partner": return []
+    return q(base + " order by c.ts desc", name) if staff() else q(base + " and c.seller_id=? order by c.ts desc", name, g.user["id"])
+
+def product_card(name):
+    slug, color, icon = PRODUCT_META[name]
+    return dict(name=name, slug=slug, color=color, icon=icon,
+                customers=len([c for c in product_customers(name) if c["status"] in ("pending", "approved", "company")]),
+                projects=len([r for r in visible_projects() if r["product"] == name]),
+                nfiles=len([r for r in q("select * from library where current=1 and product=?", name) if lib_visible(r)]))
+
+@app.route("/product/<slug>")
+@need()
+def product(slug):
+    name = SLUGS.get(slug)
+    if not name or name not in my_products(): abort(404)
+    partner = g.user["role"] == "partner"
+    view = "partners" if partner else request.args.get("view", "sales")
+    if view not in ("sales", "partners"): view = "sales"
+    aud = ("Sales", "End users") if view == "sales" else ("Partners", "End users")
+    lib = [r for r in q("select * from library where current=1 and product=? order by category,ts desc", name)
+           if lib_visible(r) and r["audience"] in aud]
+    d = dict(card=product_card(name), view=view, partner=partner, lib=lib,
+             pack=[(c, any(r["category"] == c for r in lib)) for c in PACK], custs=[], stages=[], projs=[], markets=[])
+    if view == "sales":
+        d["custs"] = product_customers(name)
+        live = [c for c in d["custs"] if c["status"] in ("approved", "company")]
+        d["stages"] = [(st, len([c for c in live if c["stage"] == st])) for st in STAGES]
+    else:
+        for r in visible_projects():
+            if r["product"] != name: continue
+            st = q("select status,name from steps where project_id=? order by idx", r["id"])
+            done = len([x for x in st if x["status"] == "Done"])
+            now_ = next((x["name"] for x in st if x["status"] == "In progress"), None)
+            d["projs"].append(dict(id=r["id"], name=r["name"], who=r["partner"] or r["company"] or "", done=done, total=len(st), now=now_))
+        if name == "White-label AI" and not partner: d["markets"] = q("select * from markets order by country")
+    return render_template("product.html", **d)
 
 # ---------- library ----------
 def lib_visible(row):
@@ -495,7 +555,9 @@ def customers():
         return redirect(url_for("customers"))
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
     rows = q(base + " order by c.ts desc") if staff() else q(base + " where c.seller_id=? order by c.ts desc", g.user["id"])
-    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS,
+    pf = request.args.get("product", "")
+    if pf: rows = [r for r in rows if r["product"] == pf]
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, mine=[p for p in my_products() if p != "Original Pictures"],
                            sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist')") if staff() else [])
 
 @app.route("/customers/<int:i>", methods=["GET", "POST"])
@@ -568,7 +630,8 @@ def reports():
 
 # ---------- projects ----------
 def visible_projects():
-    base = ("select p.*,c.company,c.seller_id,pu.name partner from projects p left join customers c on c.id=p.customer_id "
+    base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,coalesce(p.product,c.product) product,c.company,c.seller_id,"
+            "pu.name partner from projects p left join customers c on c.id=p.customer_id "
             "left join users pu on pu.id=p.partner_id")
     rows = q(base + " order by p.ts desc")
     if staff(): return rows
@@ -580,11 +643,12 @@ def projects():
     if request.method == "POST":
         if not staff(): abort(403)
         fm = request.form
-        pid = ex("insert into projects(name,customer_id,partner_id,ts) values(?,?,?,?)", fm["name"],
-                 fm.get("customer_id") or None, fm.get("partner_id") or None, now())
+        prod = fm.get("product") if fm.get("product") in PRODUCTS else None
+        pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", fm["name"],
+                 fm.get("customer_id") or None, fm.get("partner_id") or None, now(), prod)
         for k, s in enumerate(STEPS): ex("insert into steps(project_id,idx,name) values(?,?,?)", pid, k, s)
         audit("project created", fm["name"]); return redirect(url_for("project", i=pid))
-    return render_template("projects.html", rows=visible_projects(),
+    return render_template("projects.html", rows=visible_projects(), PRODUCTS=PRODUCTS,
                            custs=q("select id,company from customers where stage in ('Signed','Paid')") if staff() else [],
                            partners=q("select id,name from users where role='partner'") if staff() else [])
 
@@ -716,7 +780,18 @@ def seed_demo():
         ex("insert into markets(country,status,customer_id) values('Austria','Sold',?) on conflict(country) do update set status='Sold'", c1)
         ex("insert into markets(country,status,hold_until) values('Turkey','In negotiation',?)", plus(40))
         ex("insert into payments(customer_id,amount,currency,date,kind,recorded_by,ts) values(?,?,?,?,?,?,?)", c1, 49960, "USD", today(), "One-time", ids["coordinator"], now())
-        pid = ex("insert into projects(name,customer_id,partner_id,ts) values(?,?,?,?)", "Austria white-label app", c1, ids["partner"], now())
+        for title, prod, cat, aud in (("Sample: white-label introduction", "White-label AI", "Introduction", "Sales"),
+                ("Sample: white-label sales deck", "White-label AI", "Sales presentation", "Sales"),
+                ("Sample: white-label price list", "White-label AI", "Price list", "Sales"),
+                ("Sample: partner introduction", "White-label AI", "Introduction", "Partners"),
+                ("Sample: partner agreement draft", "White-label AI", "Contract draft", "Partners"),
+                ("Sample: Counselina introduction", "Counselina", "Introduction", "Sales"),
+                ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales")):
+            stored = secrets.token_hex(8) + "_sample.txt"
+            with open(os.path.join(UP, stored), "w") as f: f.write("Sample file for the test site. It stands in for: " + title[8:] + "\n")
+            ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,uploaded_by) "
+               "values(?,?,?,?,'en',0,'sample.txt',?,?,?)", title, prod, cat, aud, stored, now(), ids["admin"])
+        pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", "Austria white-label app", c1, ids["partner"], now(), "White-label AI")
         for k, s in enumerate(STEPS):
             ex("insert into steps(project_id,idx,name,status,date,note,updated) values(?,?,?,?,?,?,?)", pid, k, s,
                "Done" if k < 5 else "In progress" if k == 5 else "Not started", plus(k - 6) if k <= 5 else None,

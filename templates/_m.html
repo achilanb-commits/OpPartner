@@ -1,3 +1,4 @@
 {% macro tok() %}<input type="hidden" name="csrf" value="{{csrf()}}">{% endmacro %}
 {% macro st(s) %}<span class="pill {{'ok' if s in ('approved','active','Done','Sold','company') else 'bad' if s in ('rejected','released','ended') else 'warn'}}">{{t(s)}}</span>{% endmacro %}
 {% macro langs() %}<p class="mut">{% for k,v in LANGS.items() %}<a href="{{url_for('set_lang',code=k)}}">{{v}}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endmacro %}
+{% macro ico(p, size=44) %}<span class="ico" style="background:{{p.color}};width:{{size}}px;height:{{size}}px"><svg viewBox="0 0 24 24" width="{{(size*0.55)|int}}" height="{{(size*0.55)|int}}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{p.icon|safe}}</svg></span>{% endmacro %}

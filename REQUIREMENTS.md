@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.1.3.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.2.0.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -58,7 +58,8 @@ was written. Requirements that live only there are not in this list yet.
 | R-46 | A test site the owner can try, with sample data only | VERIFIED | https://oppartner-test.onrender.com (free plan, data resets on every restart) |
 | R-47 | Every change committed to GitHub with a version; earlier versions never deleted | VERIFIED | `CHANGELOG.md` and the commit history from v0.1.0 |
 | R-48 | A Menu button on every page; the menu lists the pages and has a Language item to choose the language | VERIFIED | Check "every page has a Menu button with all pages, the five languages and sign out" (owner, 14 Dec, after first try of the test site) |
-| R-49 | Finding things must be easy for a person, organised like opdata.cc: first choose the product (White-label AI, StickyCapture, ...), then the view (partners, sales people); inside a product you see everything that belongs to it and what is still missing, instead of mixed lists | NOT_IMPLEMENTED | Owner, 14 Dec, first try of the test site. Today the pages are flat lists across all products |
+| R-49 | Finding things must be easy for a person, organised like opdata.cc: first choose the product (White-label AI, StickyCapture, ...), then the view (partners, sales people); inside a product you see everything that belongs to it and what is still missing, instead of mixed lists | VERIFIED | Home page starts from product cards; each product page has Sales and Partners views with its customers, deal stages, projects, markets, files and a have/missing list. Checks "product page gathers...", "product page shows what we have and what is missing", "a seller cannot open a product that is not in the contract", "partner sees only the partner view with his own project". Owner has not yet confirmed it is what he meant |
+| R-50 | The site should look better: more graphic, less plain text | IMPLEMENTED_UNVERIFIED | v0.2.0: product cards with coloured icons, deal-stage boxes, progress bars, softer cards. Only the owner can judge this; waiting for his view |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -82,5 +83,5 @@ was written. Requirements that live only there are not in this list yet.
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.1.3 (Phase 1, 48 lines)
-VERIFIED 30 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 6 · NOT_IMPLEMENTED 3 · OPEN_DECISION 1. Recount when lines change.
+## Counts at v0.2.0 (Phase 1, 50 lines)
+VERIFIED 31 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 6 · NOT_IMPLEMENTED 3 · OPEN_DECISION 1. Recount when lines change.

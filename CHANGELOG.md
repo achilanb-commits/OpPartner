@@ -2,6 +2,14 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.2.0 (14 Dec 2026)
+- Product-first navigation (R-49): the home page starts with one card per product. A product page gathers
+  everything for that product in two views, Sales and Partners: customers and their deal stages, projects with
+  progress, white-label markets, files, and a list of what the pack has and what is missing.
+- Customers page can be filtered by product. Projects now carry their product.
+- New look (R-50): coloured product icons, stage boxes, progress bars, softer cards.
+- Test site: sample library files added so the have/missing list shows both cases.
+
 ## v0.1.3 (14 Dec 2026)
 - New Menu button at the top of every page. It lists all pages, the language choice and sign out (R-48).
   On phones the row of page buttons is replaced by this menu; wide screens keep the row as well.

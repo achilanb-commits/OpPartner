@@ -1,6 +1,11 @@
-{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Hello')}} {{user.name}}</h1>
-{% if pending %}<div class="card"><h2>{{t('Registrations waiting for confirmation')}}</h2>{% for c in pending %}<div><a href="{{url_for('customer',i=c.id)}}">{{c.company}}</a> <span class="mut">{{c.product}} · {{c.seller}} · {{c.ts[:10]}}</span></div>{% endfor %}</div>{% endif %}
-{% if onboard %}<div class="card"><h2>{{t('New people waiting')}}</h2>{% for p in onboard %}<div><a href="{{url_for('person',i=p.id)}}">{{p.name or p.email}}</a> {{m.st(p.status)}}</div>{% endfor %}</div>{% endif %}
-{% if due is defined %}<div class="card"><h2>{{t('Follow-ups due')}}</h2>{% for c in due %}<div><a href="{{url_for('customer',i=c.id)}}">{{c.company}}</a> <span class="mut">{{c.next_followup}}{% if staff %} · {{c.seller}}{% endif %}</span></div>{% else %}<p class="mut">{{t('Nothing due today.')}}</p>{% endfor %}</div>
-<div class="card"><h2>{{t('Ownership ending within 10 days')}}</h2>{% for c in expiring %}<div><a href="{{url_for('customer',i=c.id)}}">{{c.company}}</a> <span class="mut">{{c.owner_until}}{% if staff %} · {{c.seller}}{% endif %}</span></div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>{% endif %}
-<div class="card"><h2>{{t('Projects')}}</h2>{% for p in projects %}<div><a href="{{url_for('project',i=p.id)}}">{{p.name}}</a></div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>{% endblock %}
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t('Hello')}} {{user.name}}</h1><p class="mut">{{t(ROLE_NAMES[user.role])}}</p></div>
+<h2>{{t('Products')}}</h2>
+<div class="pgrid">{% for p in products %}<a class="pcard" href="{{url_for('product',slug=p.slug)}}" style="--c:{{p.color}}">{{m.ico(p)}}
+<b>{{p.name}}</b><span class="mut">{% if user.role!='partner' %}{{p.customers}} {{t('Customers')}} · {% endif %}{{p.projects}} {{t('Projects')}} · {{p.nfiles}} {{t('files')}}</span></a>
+{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
+{% if pending %}<div class="card todo"><h2>{{t('Registrations waiting for confirmation')}} <span class="count">{{pending|length}}</span></h2>{% for c in pending %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{c.seller}} · {{c.ts[:10]}}</span></a>{% endfor %}</div>{% endif %}
+{% if onboard %}<div class="card todo"><h2>{{t('New people waiting')}} <span class="count">{{onboard|length}}</span></h2>{% for p in onboard %}<a class="line" href="{{url_for('person',i=p.id)}}"><b>{{p.name or p.email}}</b>{{m.st(p.status)}}</a>{% endfor %}</div>{% endif %}
+{% if due is defined %}<div class="card"><h2>{{t('Follow-ups due')}}{% if due %} <span class="count">{{due|length}}</span>{% endif %}</h2>{% for c in due %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{c.next_followup}}{% if staff %} · {{c.seller}}{% endif %}</span></a>{% else %}<p class="mut">{{t('Nothing due today.')}}</p>{% endfor %}</div>
+<div class="card"><h2>{{t('Ownership ending within 10 days')}}{% if expiring %} <span class="count">{{expiring|length}}</span>{% endif %}</h2>{% for c in expiring %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{c.owner_until}}{% if staff %} · {{c.seller}}{% endif %}</span></a>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>{% endif %}
+{% endblock %}

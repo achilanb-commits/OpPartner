@@ -95,7 +95,7 @@ t1 = anna.get("/payments").get_data(as_text=True)
 check("49960.00" in t1 and "7494.00" in t1, "seller sees payment and commission at the locked rate (15% = 7,494)")
 check("49960" not in ben.get("/payments").get_data(as_text=True), "another seller does not see it")
 
-r = coord.post("/projects", name="Austria white-label", customer_id="1", partner_id=str(part_id))
+r = coord.post("/projects", name="Austria white-label", customer_id="1", partner_id=str(part_id), product="White-label AI")
 with A.app.app_context(): sid = A.q1("select id from steps where project_id=1 and idx=5")["id"]
 coord.post("/projects/1", step_id=str(sid), status="In progress", date=A.today(), note="Waiting for Apple review")
 check("Waiting for Apple review" in part.get("/projects/1").get_data(as_text=True), "partner sees the daily status of his project")
@@ -126,6 +126,15 @@ with A.app.app_context(): check(A.q1("select status from customers where id=2")[
 r = anna.post("/customers", company="Second AG", product="Counselina")
 check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
 
+ph = anna.get("/product/white-label-ai").get_data(as_text=True)
+check("Example GmbH" in ph and "WL deck v2" in ph and "Secret plan" not in ph and "built-in" not in ph and "1 files" in ph, "product page gathers that product's customers and files in one place")
+check('class="yes">✓ Sales presentation' in ph and 'class="no">○ Price list' in ph, "product page shows what we have and what is missing")
+check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
+check("Example GmbH" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
+pp = part.get("/product/white-label-ai").get_data(as_text=True)
+check("Austria white-label" in pp and "Example GmbH</b>" not in pp and "?view=sales" not in pp, "partner sees only the partner view with his own project")
+check("Austria white-label" in boss.get("/product/white-label-ai?view=partners").get_data(as_text=True) and "white-label-ai" in boss.get("/").get_data(as_text=True),
+      "home page starts from the products; management sees sales and partner views")
 home = anna.get("/").get_data(as_text=True)
 check('class="menu"' in home and all(f'href="/lang/{k}"' in home for k in ("en", "de", "ar", "fa", "tr")) and "/logout" in home,
       "every page has a Menu button with all pages, the five languages and sign out")
