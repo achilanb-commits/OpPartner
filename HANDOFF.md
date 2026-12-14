@@ -1,6 +1,6 @@
 # Handoff to the technical owner (Mahdi)
 
-Version v0.9.0, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
+Version v0.9.1, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
 
 ## What you are receiving
 A working first version of the OP Partner platform: the site that runs the commission sales network

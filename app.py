@@ -29,10 +29,10 @@ ROLE_NAMES = {"admin": "Management", "coordinator": "Coordinator", "employee": "
               "partner": "Partner"}
 RATE_GROUPS = ["seller", "referrer", "employee"]
 # Names set by the owner on 14 Dec 2026 (R-88). RENAMED maps the earlier names, for data entered before that.
-PRODUCTS = ["White-label AI", "White-label Legal AI", "AI Content Signer", "OP Inference", "OP Capture SDK", "Bokamo Social Media"]
+PRODUCTS = ["White-label AI", "White-label Legal AI", "AI Content Signer", "OP Inference", "OP Capture SDK", "Bokamo Social Media", "Bokamo Phone"]
 # "StickyCapture" was never a product of its own: it was OP Capture SDK, misheard. Its place in the list goes to OP Inference.
 RENAMED = {"Counselina": "White-label Legal AI", "StickyCapture": "OP Capture SDK", "Original Pictures": "Bokamo Social Media"}
-INFO_ONLY = "Bokamo Social Media"        # shown with its files only: no customers are registered for it (Policy 1.4)
+INFO_ONLY = ("Bokamo Social Media", "Bokamo Phone")     # shown with their files only: no customers are registered for them (Policy 1.4)
 # slug, colour and icon (24x24 stroke paths) of each product, used by the product pages
 PRODUCT_META = {
     "White-label AI": ("white-label-ai", "#5b5bd6", '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
@@ -41,6 +41,7 @@ PRODUCT_META = {
     "OP Inference": ("op-inference", "#e5484d", '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>'),
     "OP Capture SDK": ("op-capture-sdk", "#2f7a96", '<path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/>'),
     "Bokamo Social Media": ("bokamo-social-media", "#4aa3c7", '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="m8.2 10.8 6.6-3.6M8.2 13.2l6.6 3.6"/>'),
+    "Bokamo Phone": ("bokamo-phone", "#7c5cc4", '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'),
 }
 SLUGS = {v[0]: k for k, v in PRODUCT_META.items()}
 PACK = ["Introduction", "Video", "Questions and answers", "Product demo", "Price list", "Reference customer"]  # Policy 12.2
@@ -434,7 +435,7 @@ def product(slug):
             return redirect(url_for("project", i=pid))
         return redirect(url_for("product", slug=slug, view="signed"))
     partner = g.user["role"] == "partner"
-    first = "docs" if name == INFO_ONLY else "signed" if partner else "negotiation"
+    first = "docs" if name in INFO_ONLY else "signed" if partner else "negotiation"
     view = request.args.get("view", first)
     if view not in ("negotiation", "signed", "docs") or (partner and view == "negotiation"): view = first
     # R-87: the "Documents" tab holds every file of the product (the place of opdata.cc), filtered by audience and by format.
@@ -542,7 +543,8 @@ def summary():
 PRODUCT_WORDS = {"White-label AI": ("whitelabel", "وایت لیبل", "وایت‌لیبل"),
                  "White-label Legal AI": ("counselina", "legal", "کانسلینا", "لیگال", "حقوقی", "وایت لیبل لیگال"),
                  "AI Content Signer": ("ai signer", "ساینر", "امضای محتوا"), "OP Inference": ("inference", "اینفرنس", "اوپی اینفرنس"),
-                 "OP Capture SDK": ("sdk", "اس دی کی", "کپچر"), "Bokamo Social Media": ("bokamo", "social", "بوکامو", "سوشال مدیا", "سوشال")}
+                 "OP Capture SDK": ("sdk", "اس دی کی", "کپچر"), "Bokamo Social Media": ("bokamo", "social", "بوکامو", "سوشال مدیا", "سوشال"),
+                 "Bokamo Phone": ("bokamo", "phone", "بوکامو", "بوکامو فون", "بوکاموفون", "گوشی")}
 
 def fold(text):
     """For matching only: lower case, no spaces, hyphens or half-spaces, Arabic and Persian letter forms made equal."""
@@ -598,7 +600,7 @@ def lib_visible(row):
     if staff(): return True
     if row["internal"] or not row["current"]: return False
     prods = [p.strip() for p in (g.user["products"] or "").split(",") if p.strip()]
-    if row["product"] not in prods and row["product"] != INFO_ONLY: return False
+    if row["product"] not in prods and row["product"] not in INFO_ONLY: return False
     if g.user["role"] == "partner": return row["audience"] in ("Partners", "End users")
     return row["audience"] in ("Sales", "End users")
 
@@ -655,7 +657,7 @@ def rates():
     hist = q("select r.*,u.name who from rates r left join users u on u.id=r.changed_by order by r.ts desc,r.id desc")
     prices = []                                   # price lists per product (R-57), newest version of each
     for name in my_products():
-        if name == INFO_ONLY: continue
+        if name in INFO_ONLY: continue
         items = [r for r in q("select * from library where current=1 and product=? and category='Price list' order by ts desc", name) if lib_visible(r)]
         prices.append(dict(product_card(name), lists=items))
     return render_template("rates.html", cur=cur, hist=hist, RATE_GROUPS=RATE_GROUPS, prices=prices)
@@ -852,7 +854,7 @@ def customers():
     rows = q(base + " order by c.ts desc") if staff() else q(base + " and " + mine_sql(g.user["id"]) + " order by c.ts desc")
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
-    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p != INFO_ONLY], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != INFO_ONLY],
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p not in INFO_ONLY], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p not in INFO_ONLY],
                            sellers=q("select id,name,role from users where active=1 and role in ('employee','seller','specialist') order by name") if staff() else [],
                            SELLER_GROUPS=[x for x in GROUPS if x[0] in ("employee", "seller", "specialist")])
 

@@ -372,9 +372,10 @@ with A.app.app_context():
 A.init_db()
 with A.app.app_context(): moved = A.q1("select product from library where title='Old name file'")[0]; cp = A.q1("select products from users where id=?", coord_id)[0]
 bh = boss.get("/").get_data(as_text=True)
-check(moved == "White-label Legal AI" and cp == "White-label AI,OP Capture SDK" and all(x in bh for x in ("White-label Legal AI", "OP Inference", "Bokamo Social Media")) and not any(x in bh for x in ("Counselina", "StickyCapture", "Original Pictures<"))
-      and 'href="/product/white-label-legal-ai"' in boss.get("/search?q=counselina").get_data(as_text=True) and "?view=negotiation" not in boss.get("/product/bokamo-social-media").get_data(as_text=True),
-      "products carry the owner's names (White-label Legal AI, OP Inference, Bokamo Social Media); data under the old names moves over; Bokamo is information only")
+check(moved == "White-label Legal AI" and cp == "White-label AI,OP Capture SDK" and all(x in bh for x in ("White-label Legal AI", "OP Inference", "Bokamo Social Media", "Bokamo Phone")) and not any(x in bh for x in ("Counselina", "StickyCapture", "Original Pictures<"))
+      and 'href="/product/white-label-legal-ai"' in boss.get("/search?q=counselina").get_data(as_text=True) and "?view=negotiation" not in boss.get("/product/bokamo-social-media").get_data(as_text=True) and "?view=negotiation" not in boss.get("/product/bokamo-phone").get_data(as_text=True)
+      and "Bokamo" not in boss.get("/customers").get_data(as_text=True).split('name="product"')[1].split("</select>")[0] and 'href="/product/bokamo-phone"' in boss.get("/search?q=" + "بوکامو فون").get_data(as_text=True),
+      "products carry the owner's names (White-label Legal AI, OP Inference, Bokamo Social Media, Bokamo Phone); old names move over; the two Bokamo entries are information only")
 # archive and delete (R-86): management only; hidden everywhere, restorable; files, contracts and status pages can then be deleted for good
 with A.app.app_context(): fid = A.q1("select id from library where title='WL one-pager'")["id"]
 no = coord.post("/archive", kind="file", id=str(fid), action="archive").status_code
