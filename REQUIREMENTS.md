@@ -58,6 +58,7 @@ was written. Requirements that live only there are not in this list yet.
 | R-46 | A test site the owner can try, with sample data only | VERIFIED | https://oppartner-test.onrender.com (free plan, data resets on every restart) |
 | R-47 | Every change committed to GitHub with a version; earlier versions never deleted | VERIFIED | `CHANGELOG.md` and the commit history from v0.1.0 |
 | R-48 | A Menu button on every page; the menu lists the pages and has a Language item to choose the language | VERIFIED | Check "every page has a Menu button with all pages, the five languages and sign out" (owner, 14 Dec, after first try of the test site) |
+| R-49 | Finding things must be easy for a person, organised like opdata.cc: first choose the product (White-label AI, StickyCapture, ...), then the view (partners, sales people); inside a product you see everything that belongs to it and what is still missing, instead of mixed lists | NOT_IMPLEMENTED | Owner, 14 Dec, first try of the test site. Today the pages are flat lists across all products |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
