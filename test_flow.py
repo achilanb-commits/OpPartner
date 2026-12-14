@@ -149,6 +149,8 @@ check(re.search(r'href="/projects/1"><b>Austria</b>', bsig) is not None, "a sold
 check('class="no">○ Video' in ph and 'class="no">○ Price list' in ph and "✓" not in ph.split('class="pack"')[1].split("</div>")[0],
       "product page lists the six parts of a sales pack (Policy 12.2) and marks the missing ones")
 check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
+check('class="pack"' in ph and 'class="pack"' not in sig and "What we have and what is missing" not in sig,
+      "the sales pack list (have / missing) shows under 'In negotiation' only, not under 'Signed partners'")
 check("Lead One Ltd" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
 pp = part.get("/product/white-label-ai").get_data(as_text=True)
 check('href="/projects/1"' in pp and "Lead One Ltd" not in pp and "?view=negotiation" not in pp, "partner sees only the signed view with his own project")

@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.2 (14 Dec 2026)
+- Product page: the sales pack list (have / missing) shows under "In negotiation" only. "Signed partners" keeps
+  only the files for partners (R-79, owner feedback). 93 checks pass.
+
 ## v0.6.1 (14 Dec 2026)
 - The white-label page on the test site now has a placeholder "Sample: white-label contract draft" (R-78).
   The real contract stays off the test site and replaces the placeholder on the production site. 92 checks pass.

@@ -387,6 +387,7 @@ _ROWS = [
 ("extended once","einmal verlängert","مُدِّد مرة واحدة","یک بار تمدید شد","bir kez uzatıldı"),
 ("late","überfällig","متأخر","دیر شده","gecikti"),
 ("your part","Ihr Anteil","حصتك","سهم شما","payınız"),
+("Files for partners","Dateien für Partner","ملفات للشركاء","فایل‌های شریک‌ها","Ortaklar için dosyalar"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:
