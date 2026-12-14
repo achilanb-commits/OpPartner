@@ -81,7 +81,7 @@ coord.post("/customers/1", action="approve")
 with A.app.app_context(): c = A.q1("select * from customers where id=1")
 check(c["status"] == "approved" and c["owner_until"] == A.plus(90, c["ts"]) and c["rate_one"] == 15, "approval starts 90 days, rate locked at 15%")
 boss.post("/rates", rate_group="seller", one_time="12", recurring="6", effective=A.today(), note="test")
-anna.post("/customers", company="Second AG", product="Counselina")
+anna.post("/customers", company="Second AG", product="White-label AI")
 with A.app.app_context():
     a, b = A.q1("select rate_one from customers where id=1")[0], A.q1("select rate_one from customers where id=2")[0]
 check(a == 15 and b == 12, "rate change applies to new customers only")
@@ -134,7 +134,7 @@ with A.app.app_context():
     A.ex("delete from meta"); 
 anna.get("/")
 with A.app.app_context(): check(A.q1("select status from customers where id=2")[0] == "released", "ownership is released automatically after it ends")
-r = anna.post("/customers", company="Second AG", product="Counselina")
+r = anna.post("/customers", company="Second AG", product="White-label AI")
 check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
 
 ph = anna.get("/product/white-label-ai").get_data(as_text=True)
@@ -253,6 +253,12 @@ keeps = 'dir="rtl"' in anna.get("/customers").get_data(as_text=True); anna.c.get
 cf = boss.get("/customers").get_data(as_text=True)
 check(keeps and 'id="stype"' in cf and re.search(r'data-role="seller">Anna<', cf) and re.search(r'data-role="specialist">Ben<', cf) and 'id="stype"' not in anna.get("/customers").get_data(as_text=True),
       "the chosen language stays when the user record is reset; staff pick the type of seller first, then the name")
+# only the products in the contract (Policy 3.3, R-85)
+r1 = anna.post("/customers", company="Not Mine GmbH", product="Counselina"); r2 = coord.post("/customers", company="Not Hers GmbH", product="Counselina", seller_id=str(anna_id))
+with A.app.app_context(): nm = A.q1("select count(*) from customers where company in ('Not Mine GmbH','Not Hers GmbH')")[0]
+af = anna.get("/customers").get_data(as_text=True)
+check("not in the contract" in r1.get_data(as_text=True) and "not in the contract" in r2.get_data(as_text=True) and nm == 0 and "<option >Counselina</option>" not in af and "White-label AI</option>" in af,
+      "a seller registers customers only for the products in the contract, also when staff register for them; the form offers only those products")
 # login with a pasted password (R-84)
 pasted = U(); nope = U()
 check(pasted.login(" Anna@Example.com ", "long-password-1 \n") and not nope.login("anna@example.com", "long-password-2 "),
@@ -306,7 +312,7 @@ with A.app.app_context(): check(A.q1("select seller_id from customers where id=?
 sm = boss.get("/summary").get_data(as_text=True)
 # smaller powers (Policy 5.8, 5.9, 6.6)
 coord.post("/customers/2", action="rereg")
-check("Registered." in anna.post("/customers", company="Second AG", product="Counselina").get_data(as_text=True), "with the coordinator's consent the former owner registers again before 30 days")
+check("Registered." in anna.post("/customers", company="Second AG", product="White-label AI").get_data(as_text=True), "with the coordinator's consent the former owner registers again before 30 days")
 coord.post("/markets", action="extend_hold", country="Spain", days="30")
 with A.app.app_context(): h0 = A.q1("select hold_until from markets where country='Spain'")[0]
 boss.post("/markets", action="extend_hold", country="Spain", days="45"); boss.post("/markets", action="extend_hold", country="Spain", days="30"); boss.post("/markets", action="extend_hold", country="Spain", days="30")
@@ -330,11 +336,11 @@ check("Upload the signed Contract A first" in r.get_data(as_text=True) and du["r
       "after signing Contract A the person continues as a commission seller and keeps the customers, with ownership running on")
 with A.app.app_context():
     for k in range(30): A.ex("insert into customers(ts,seller_id,company,norm,product,status,stage) values(?,?,?,?,'Counselina','approved','Introduced')", A.now(), dana_id, f"Bulk {k}", f"bulk{k}")
-r = dana.post("/customers", company="One Too Many NV", product="Counselina")
+r = dana.post("/customers", company="One Too Many NV", product="White-label AI")
 coord.post(f"/people/{dana_id}", action="limit", max_idle="10"); 
 with A.app.app_context(): lim = A.q1("select max_idle from users where id=?", dana_id)[0]
 coord.post(f"/people/{dana_id}", action="limit", max_idle="40")
-check("registered customers without a meeting" in r.get_data(as_text=True) and lim is None and "Registered." in dana.post("/customers", company="One Too Many NV", product="Counselina").get_data(as_text=True),
+check("registered customers without a meeting" in r.get_data(as_text=True) and lim is None and "Registered." in dana.post("/customers", company="One Too Many NV", product="White-label AI").get_data(as_text=True),
       "the coordinator may raise a person's limit of customers without a meeting, never lower it under 30")
 z = boss.get("/export"); check(z.status_code == 200 and z.data[:2] == b"PK" and b"correct-horse" not in z.data, "export works, without passwords")
 boss.post(f"/people/{anna_id}", action="end", end=A.today())

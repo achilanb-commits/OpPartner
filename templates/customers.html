@@ -2,7 +2,7 @@
 <div class="tabs wrap"><a class="{{'on' if not pf}}" href="{{url_for('customers')}}">{{t('All products')}}</a>{% for p in mine %}<a class="{{'on' if pf==p}}" href="?product={{p|urlencode}}">{{p}}</a>{% endfor %}</div>
 <details class="card" {{'open' if not rows and not pf}}><summary>{{t('Register a customer')}}</summary><form method="post">{{m.tok()}}<div class="grid">
 <div><label>{{t('Company')}}</label><input name="company" required></div><div><label>{{t('Contact person')}}</label><input name="contact"></div>
-<div><label>{{t('Product')}}</label><select name="product">{% for p in PRODUCTS[:5] %}<option>{{p}}</option>{% endfor %}</select></div>
+<div><label>{{t('Product')}}</label><select name="product">{% for p in can_sell %}<option {{'selected' if pf==p}}>{{p}}</option>{% endfor %}</select></div>
 <div><label>{{t('Market: country (white-label only)')}}</label><input name="market"></div>
 <div><label>{{t('Country of the customer')}}</label><input name="country"></div><div><label>{{t('Website')}}</label><input name="website"></div>
 <div><label>{{t('Role of the contact person')}}</label><input name="contact_role"></div>

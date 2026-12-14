@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.6.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.7.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -100,6 +100,7 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | R-82 | When management or the coordinator registers a customer, the seller is chosen in two steps: first the type of seller (our sales staff, commission sellers, specialists), then the name (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. The two lists are on the form (same check); the filtering of names by type runs in the browser and has no automated check. A seller who is not in the system yet is added by invitation first |
 | R-83 | Search must find things by product name, typed as people type it: "white label", "white-label", or in Persian (owner found on 14 Dec 2026 that searching "white label" returned nothing) | VERIFIED | v0.6.5. Cause: search looked only at company, contact, market and file titles, and needed the exact spelling. Now spaces, hyphens and half-spaces are ignored, each product has its Persian and common spellings, and the product itself is a result. Check "search finds a product, its customers and its files when the product is typed with a space, a hyphen or in Persian..." |
 | R-84 | A person who receives the login details in a message must be able to sign in by copying them (a tester could not sign in on 14 Dec 2026: "Wrong email or password") | IMPLEMENTED_UNVERIFIED | v0.6.6. Likely cause: a space or line break copied with the password; the form compared it exactly. Now spaces around the email and the password are ignored and the phone does not capitalise or correct the fields. Check "login accepts an email or password pasted with spaces or a line break around it...". Not yet confirmed by the tester; other causes (wrong characters, 15-minute lock after 5 tries) would show the same or a "Too many attempts" message |
+| R-85 | A seller works only with the products in the contract: sees only those products, files and price lists, and registers customers only for them (Policy 3.3; owner asked on 14 Dec 2026 how this works) | VERIFIED | v0.6.7. Seeing was already limited (checks "library: only own products...", "a seller cannot open a product that is not in the contract"). The gap found: a customer could be registered for any product. Closed: check "a seller registers customers only for the products in the contract...". On the test site every sample person has all products, so the limit is not visible there until management unticks products on a person's page |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -123,5 +124,5 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.6.6 (Phase 1, 84 lines)
-VERIFIED 59 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.6.7 (Phase 1, 85 lines)
+VERIFIED 60 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.

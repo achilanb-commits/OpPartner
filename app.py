@@ -790,7 +790,9 @@ def customers():
         idle = q1("select count(*) n from customers where seller_id=? and status='approved' and stage='Introduced'", uid)["n"]
         mk = fm.get("market", "").strip() if fm.get("product") == "White-label AI" else ""
         mrow = q1("select * from markets where lower(country)=lower(?)", mk) if mk else None
+        allowed = [p.strip() for p in (seller["products"] or "").split(",")]        # Policy 3.3: only the products named in the contract
         if not n or fm.get("product") not in PRODUCTS: flash(t("Company and product are required."))
+        elif fm["product"] not in allowed: flash(t("This product is not in the contract of this person."))
         elif mrow and mrow["status"] == "Sold":
             flash(t("This market is already sold. Please pass the lead to the coordinator."))
         elif dup:
@@ -813,7 +815,7 @@ def customers():
     rows = q(base + " order by c.ts desc") if staff() else q(base + " where " + mine_sql(g.user["id"]) + " order by c.ts desc")
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
-    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p != "Original Pictures"], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
                            sellers=q("select id,name,role from users where active=1 and role in ('employee','seller','specialist') order by name") if staff() else [],
                            SELLER_GROUPS=[x for x in GROUPS if x[0] in ("employee", "seller", "specialist")])
 

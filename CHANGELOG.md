@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.7 (14 Dec 2026)
+- A customer can be registered only for a product that is in the seller's contract; the form lists only those
+  products (R-85, Policy 3.3). 98 checks pass.
+
 ## v0.6.6 (14 Dec 2026)
 - Login: spaces or a line break copied around the email or password no longer cause "Wrong email or password";
   phones no longer capitalise or auto-correct the two fields (R-84). 97 checks pass.

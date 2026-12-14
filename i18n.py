@@ -394,6 +394,7 @@ _ROWS = [
 ("This company is already on record for this product.","Diese Firma ist für dieses Produkt bereits erfasst.","هذه الشركة مسجّلة بالفعل لهذا المنتج.","این شرکت برای این محصول از قبل ثبت شده است.","Bu şirket bu ürün için zaten kayıtlı."),
 ("Type of seller","Art des Verkäufers","نوع البائع","نوع فروشنده","Satıcı türü"),
 ("Name of the seller","Name des Verkäufers","اسم البائع","نام فروشنده","Satıcının adı"),
+("This product is not in the contract of this person.","Dieses Produkt steht nicht im Vertrag dieser Person.","هذا المنتج ليس ضمن عقد هذا الشخص.","این محصول در قرارداد این فرد نیست.","Bu ürün bu kişinin sözleşmesinde yok."),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:
