@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
 <div class="hero"><h1>{{t('Hello')}} {{user.name}}</h1><p class="mut">{{t(ROLE_NAMES[user.role])}}</p></div>
+<form class="searchbox" action="{{url_for('search')}}"><input name="q" placeholder="{{t('Customer, partner, person or file')}}"><button>{{t('Search')}}</button></form>
 <h2>{{t('Products')}}</h2>
 <div class="pgrid">{% for p in products %}<a class="pcard" href="{{url_for('product',slug=p.slug)}}" style="--c:{{p.color}}">{{m.ico(p)}}
 <b>{{p.name}}</b><span class="mut">{% if user.role!='partner' %}{{p.customers}} {{t('Customers')}} · {% endif %}{{p.projects}} {{t('Projects')}} · {{p.nfiles}} {{t('files')}}</span></a>

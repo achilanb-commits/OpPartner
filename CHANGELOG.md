@@ -2,6 +2,15 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.4.0 (14 Dec 2026)
+- Search on the home page (R-58): customers, signed partners, people (staff only) and files. For sellers it also
+  answers "is this company free?" with free, owned or Company, never with a name (R-61).
+- Gap check against the Policy and the coordinator's job description; results are in REQUIREMENTS.md (R-59 to R-77).
+  Closed in this version: registration holds country, website, contact role and first contact (R-59); rejecting or
+  marking "Company" needs a written reason (R-60); no registration for a sold white-label market (R-62); the
+  have/missing list follows the six parts of a sales pack in the Policy (R-63); the coordinator sets data room
+  access (R-64).
+
 ## v0.3.0 (14 Dec 2026)
 - Menu by people (R-52): six groups, one per role. Each group lists its people; a person's page gathers their
   customers, reports, payments and contracts. The flat pages (Customers, Reports, Projects, Payments, Markets,

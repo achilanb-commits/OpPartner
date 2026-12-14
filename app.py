@@ -39,8 +39,9 @@ PRODUCT_META = {
     "Original Pictures": ("original-pictures", "#4aa3c7", '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
 }
 SLUGS = {v[0]: k for k, v in PRODUCT_META.items()}
-PACK = ["Introduction", "Product demo", "Sales presentation", "Price list", "Contract draft"]   # what a complete pack holds
-CATEGORIES = ["Introduction", "Product demo", "Sales presentation", "Price list", "Certificate",
+PACK = ["Introduction", "Video", "Questions and answers", "Product demo", "Price list", "Reference customer"]  # Policy 12.2
+CATEGORIES = ["Introduction", "Video", "Questions and answers", "Product demo", "Sales presentation", "Price list",
+              "Reference customer", "Certificate",
               "Contract draft", "Policy", "Other"]
 AUDIENCES = ["Sales", "Partners", "End users"]
 STAGES = ["Introduced", "Meeting held", "Demo or price offer", "Contract negotiation", "Signed", "Paid"]
@@ -121,6 +122,7 @@ def init_db():
             if col not in [r[1] for r in db().execute(f"pragma table_info({table})")]:
                 db().execute(f"alter table {table} add column {col} text")
         add_col("projects", "product"); add_col("projects", "requests"); add_col("steps", "section")
+        for col in ("country", "website", "contact_role", "first_contact", "decision_note"): add_col("customers", col)
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -371,6 +373,27 @@ def progress(pid):
     return dict(done=len([x for x in st if x["status"] == "Done"]), total=len(st),
                 now=next((x["name"] for x in st if x["status"] == "In progress"), None))
 
+# ---------- search (R-58) ----------
+@app.route("/search")
+@need()
+def search():
+    term = request.args.get("q", "").strip(); d = dict(term=term, custs=[], people=[], projs=[], files=[], free=None)
+    if len(term) >= 2:
+        low = term.lower(); role = g.user["role"]
+        if role != "partner":
+            base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
+            rows = q(base) if staff() else q(base + " where c.seller_id=?", g.user["id"])
+            d["custs"] = [c for c in rows if low in (c["company"] + " " + (c["contact"] or "") + " " + (c["market"] or "")).lower()][:30]
+        if staff():
+            d["people"] = [u for u in q("select * from users") if low in ((u["name"] or "") + " " + u["email"]).lower()][:30]
+        d["projs"] = [p for p in visible_projects() if low in (p["name"] + " " + (p["company"] or "") + " " + (p["partner"] or "")).lower()][:30]
+        d["files"] = [r for r in q("select * from library where current=1 order by ts desc") if lib_visible(r) and low in (r["title"] + " " + r["product"]).lower()][:30]
+        if sells() and len(term) >= 3:        # Policy 5.14: is this customer free? Exact company name only; never names the owner
+            taken = q("select product,status from customers where norm=? and seller_id!=? and status in ('pending','approved','company')",
+                      norm_company(term), g.user["id"])
+            d["free"] = [(x["product"], "Company" if x["status"] == "company" else "owned") for x in taken]
+    return render_template("search.html", **d)
+
 # ---------- people by group (R-52) ----------
 @app.route("/group/<role>")
 @need("admin", "coordinator")
@@ -512,9 +535,9 @@ def person(i):
         elif a == "end" and admin():
             ex("update users set status='ended',active=0,end_date=? where id=?", request.form.get("end") or today(), i)
             audit("access closed", u["email"]); flash(t("Access closed. Customers follow the Policy: signed stay, running ownership stays until it ends."))
-        elif a == "edit" and admin():
-            ex("update users set products=?,rate_group=?,lang=? where id=?", ",".join(request.form.getlist("products")),
-               request.form.get("rate_group") or None, request.form.get("lang", "en"), i)
+        elif a == "edit":                 # products = data room access: coordinator or management; rate group: management only
+            ex("update users set products=?,lang=? where id=?", ",".join(request.form.getlist("products")), request.form.get("lang", "en"), i)
+            if admin(): ex("update users set rate_group=? where id=?", request.form.get("rate_group") or None, i)
             audit("user edited", u["email"]); flash(t("Saved."))
         return redirect(url_for("person", i=i))
     audit("viewed personal and bank details", u["email"])
@@ -593,7 +616,11 @@ def customers():
         again = q1("select 1 from customers where norm=? and product=? and seller_id=? and status='released' and "
                    "released_on>?", n, fm.get("product"), uid, plus(-REREG_WAIT))
         idle = q1("select count(*) n from customers where seller_id=? and status='approved' and stage='Introduced'", uid)["n"]
+        mk = fm.get("market", "").strip() if fm.get("product") == "White-label AI" else ""
+        mrow = q1("select * from markets where lower(country)=lower(?)", mk) if mk else None
         if not n or fm.get("product") not in PRODUCTS: flash(t("Company and product are required."))
+        elif mrow and mrow["status"] == "Sold":
+            flash(t("This market is already sold. Please pass the lead to the coordinator."))
         elif dup:
             flash(t("Already registered. Not free before {date}.", date=dup["owner_until"] or "-"))
         elif again: flash(t("You can register this customer again 30 days after it was released."))
@@ -601,11 +628,13 @@ def customers():
         else:
             grp = seller["rate_group"] or ("employee" if seller["role"] == "employee" else "seller")
             r = current_rate(grp)
-            ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,rate_one,rate_rec,rate_group)"
-               " values(?,?,?,?,?,?,?,?,?,?,?)", now(), uid, fm["company"].strip(), n, fm.get("contact", ""), fm["product"],
-               fm.get("market", "") if fm["product"] == "White-label AI" else "", fm.get("source", ""),
-               r["one_time"], r["recurring"], grp)
+            ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,rate_one,rate_rec,rate_group,"
+               "country,website,contact_role,first_contact) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), uid, fm["company"].strip(), n,
+               fm.get("contact", ""), fm["product"], mk, fm.get("source", ""), r["one_time"], r["recurring"], grp,
+               fm.get("country", ""), fm.get("website", ""), fm.get("contact_role", ""), fm.get("first_contact") or None)
             flash(t("Registered. The coordinator will confirm within 3 working days."))
+            if mrow and mrow["status"] == "In negotiation":
+                flash(t("Note: this market is under negotiation with another customer until {date}.", date=mrow["hold_until"] or "-"))
         return redirect(url_for("customers"))
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
     rows = q(base + " order by c.ts desc") if staff() else q(base + " where c.seller_id=? order by c.ts desc", g.user["id"])
@@ -637,15 +666,19 @@ def customer(i):
             ex("update customers set next_followup=? where id=?", fm.get("date") or None, i)
         elif a == "note" and fm.get("text", "").strip():
             ex("insert into notes(customer_id,ts,user_id,text) values(?,?,?,?)", i, now(), g.user["id"], fm["text"].strip())
+        elif staff() and a in ("company", "reject") and c["status"] == "pending" and not fm.get("reason", "").strip():
+            flash(t("Please give the reason."))
         elif staff() and a in ("approve", "company") and c["status"] == "pending":
-            ex("update customers set status=?,owner_until=?,decided_by=? where id=?",
-               "approved" if a == "approve" else "company", plus(OWN_DAYS, c["ts"]) if a == "approve" else None, g.user["id"], i)
+            ex("update customers set status=?,owner_until=?,decided_by=?,decision_note=? where id=?",
+               "approved" if a == "approve" else "company", plus(OWN_DAYS, c["ts"]) if a == "approve" else None, g.user["id"],
+               fm.get("reason", "").strip(), i)
             if a == "company":
                 r = current_rate("referrer")
                 ex("update customers set rate_one=?,rate_rec=?,rate_group='referrer' where id=?", r["one_time"], r["recurring"], i)
             audit("registration " + a, c["company"])
         elif staff() and a == "reject" and c["status"] == "pending":
-            ex("update customers set status='rejected',decided_by=? where id=?", g.user["id"], i); audit("registration rejected", c["company"])
+            ex("update customers set status='rejected',decided_by=?,decision_note=? where id=?", g.user["id"], fm["reason"].strip(), i)
+            audit("registration rejected", c["company"])
         elif staff() and a == "extend" and c["status"] == "approved":
             if c["stage"] != "Contract negotiation": flash(t("Extension is only possible during contract negotiation."))
             else:

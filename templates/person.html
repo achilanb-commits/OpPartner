@@ -7,9 +7,9 @@
 {% if p.status=='submitted' and not admin %}<p class="mut">{{t('Waiting for management approval.')}}</p>{% endif %}
 {% if p.status=='awaiting_signature' %}<form method="post" class="row">{{m.tok()}}<div><label>{{t('Start')}}</label><input type="date" name="start" value="{{today}}"></div><button name="action" value="activate">{{t('Contract is signed: open access')}}</button></form>{% endif %}
 {% if p.status=='active' and admin and p.id!=user.id %}<form method="post" class="row">{{m.tok()}}<div><label>{{t('End')}}</label><input type="date" name="end" value="{{today}}"></div><button class="bad" name="action" value="end">{{t('Close access')}}</button></form>{% endif %}</div>
-{% if admin %}<details class="card"><summary>{{t('Products')}} / {{t('Rate group')}}</summary><form method="post">{{m.tok()}}
+{% if staff %}<details class="card"><summary>{{t('Products')}}{% if admin %} / {{t('Rate group')}}{% endif %}</summary><form method="post">{{m.tok()}}
 {% for x in PRODUCTS %}<label><input type="checkbox" name="products" value="{{x}}" {{'checked' if x in (p.products or '').split(',')}}>{{x}}</label>{% endfor %}
-<div class="grid"><div><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if p.rate_group==r}}>{{t(r)}}</option>{% endfor %}</select></div>
+<div class="grid"><div {{'hidden' if not admin}}><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if p.rate_group==r}}>{{t(r)}}</option>{% endfor %}</select></div>
 <div><label>{{t('Language')}}</label><select name="lang">{% for k,v in LANGS.items() %}<option value="{{k}}" {{'selected' if p.lang==k}}>{{v}}</option>{% endfor %}</select></div></div>
 <button name="action" value="edit">{{t('Save')}}</button></form></details>{% endif %}
 {% if gates is not none %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th><th></th></tr>

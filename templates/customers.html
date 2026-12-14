@@ -4,7 +4,10 @@
 <div><label>{{t('Company')}}</label><input name="company" required></div><div><label>{{t('Contact person')}}</label><input name="contact"></div>
 <div><label>{{t('Product')}}</label><select name="product">{% for p in PRODUCTS[:5] %}<option>{{p}}</option>{% endfor %}</select></div>
 <div><label>{{t('Market: country (white-label only)')}}</label><input name="market"></div>
+<div><label>{{t('Country of the customer')}}</label><input name="country"></div><div><label>{{t('Website')}}</label><input name="website"></div>
+<div><label>{{t('Role of the contact person')}}</label><input name="contact_role"></div>
 <div><label>{{t('How did the contact come about?')}}</label><input name="source"></div>
+<div><label>{{t('Date of first contact')}}</label><input type="date" name="first_contact"></div>
 {% if staff %}<div><label>{{t('Seller')}}</label><select name="seller_id">{% for s in sellers %}<option value="{{s.id}}">{{s.name}}</option>{% endfor %}</select></div>{% endif %}</div>
 <button>{{t('Register')}}</button><p class="mut">{{t('The time of registration is set by the system and cannot be changed.')}}</p></form></details>
 <div class="card scroll"><table><tr><th>{{t('Company')}}</th><th>{{t('Product')}}</th><th>{{t('Stage')}}</th><th>{{t('Status')}}</th><th>{{t('Owned until')}}</th><th>{{t('Next follow-up')}}</th>{% if staff %}<th>{{t('Seller')}}</th>{% endif %}</tr>
