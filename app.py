@@ -297,7 +297,8 @@ def login():
         u = q1("select * from users where email=? and active=1", email)
         if u and u["lock_until"] and u["lock_until"] > now():
             flash(t("Too many attempts. Try again in 15 minutes.")); return redirect(url_for("login"))
-        if u and u["pw_hash"] and check_password_hash(u["pw_hash"], request.form.get("password", "")):
+        pw = request.form.get("password", "")     # a password pasted from a message often carries a space or line break at the end (R-84)
+        if u and u["pw_hash"] and (check_password_hash(u["pw_hash"], pw) or (pw != pw.strip() and check_password_hash(u["pw_hash"], pw.strip()))):
             code = f"{secrets.randbelow(10**6):06d}"
             ex("update users set otp_hash=?,otp_exp=?,otp_tries=0,fails=0 where id=?", generate_password_hash(code),
                (dt.datetime.utcnow() + dt.timedelta(minutes=10)).isoformat(), u["id"])

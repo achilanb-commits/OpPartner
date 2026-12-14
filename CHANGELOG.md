@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.6 (14 Dec 2026)
+- Login: spaces or a line break copied around the email or password no longer cause "Wrong email or password";
+  phones no longer capitalise or auto-correct the two fields (R-84). 97 checks pass.
+
 ## v0.6.5 (14 Dec 2026)
 - Search fix (R-83): a product name now finds the product, its customers, partners and files, whether typed with a
   space, a hyphen or in Persian. Before, "white label" found nothing. 96 checks pass.

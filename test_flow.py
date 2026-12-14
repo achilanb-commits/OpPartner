@@ -253,6 +253,10 @@ keeps = 'dir="rtl"' in anna.get("/customers").get_data(as_text=True); anna.c.get
 cf = boss.get("/customers").get_data(as_text=True)
 check(keeps and 'id="stype"' in cf and re.search(r'data-role="seller">Anna<', cf) and re.search(r'data-role="specialist">Ben<', cf) and 'id="stype"' not in anna.get("/customers").get_data(as_text=True),
       "the chosen language stays when the user record is reset; staff pick the type of seller first, then the name")
+# login with a pasted password (R-84)
+pasted = U(); nope = U()
+check(pasted.login(" Anna@Example.com ", "long-password-1 \n") and not nope.login("anna@example.com", "long-password-2 "),
+      "login accepts an email or password pasted with spaces or a line break around it; a wrong password is still refused")
 # search by product, in any spelling and in Persian (R-83)
 s1, s2, s3 = (anna.get("/search?q=" + x).get_data(as_text=True) for x in ("white label", "وایت لیبل", "WHITE-LABEL"))
 check(all('href="/product/white-label-ai"' in x and "Lead One Ltd" in x and "WL deck v2" in x for x in (s1, s2, s3)) and "Nothing found" not in s1

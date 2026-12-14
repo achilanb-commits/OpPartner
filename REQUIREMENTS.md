@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.5.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.6.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -99,6 +99,7 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | R-81 | The language must not jump back to English while working (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. Likely cause: each update of the test site resets its data, and the language was read from the user record. Now the language chosen in the browser comes first (check "the chosen language stays when the user record is reset..."). Not yet confirmed by the owner on his phone; if the jump was the phone keyboard and not the page, this does not fix it |
 | R-82 | When management or the coordinator registers a customer, the seller is chosen in two steps: first the type of seller (our sales staff, commission sellers, specialists), then the name (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. The two lists are on the form (same check); the filtering of names by type runs in the browser and has no automated check. A seller who is not in the system yet is added by invitation first |
 | R-83 | Search must find things by product name, typed as people type it: "white label", "white-label", or in Persian (owner found on 14 Dec 2026 that searching "white label" returned nothing) | VERIFIED | v0.6.5. Cause: search looked only at company, contact, market and file titles, and needed the exact spelling. Now spaces, hyphens and half-spaces are ignored, each product has its Persian and common spellings, and the product itself is a result. Check "search finds a product, its customers and its files when the product is typed with a space, a hyphen or in Persian..." |
+| R-84 | A person who receives the login details in a message must be able to sign in by copying them (a tester could not sign in on 14 Dec 2026: "Wrong email or password") | IMPLEMENTED_UNVERIFIED | v0.6.6. Likely cause: a space or line break copied with the password; the form compared it exactly. Now spaces around the email and the password are ignored and the phone does not capitalise or correct the fields. Check "login accepts an email or password pasted with spaces or a line break around it...". Not yet confirmed by the tester; other causes (wrong characters, 15-minute lock after 5 tries) would show the same or a "Too many attempts" message |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -122,5 +123,5 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.6.5 (Phase 1, 83 lines)
-VERIFIED 59 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.6.6 (Phase 1, 84 lines)
+VERIFIED 59 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
