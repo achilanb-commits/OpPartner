@@ -1,6 +1,6 @@
 :root{--bg:#f1f1f5;--card:#fff;--ink:#0b1826;--mut:#6b7280;--acc:#2f7a96;--line:#e3e4ea;--warn:#fbf3e2;--bad:#c8372d;--ok:#1f8a5b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:5}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .brand{font-weight:800;font-size:20px;color:var(--ink);text-decoration:none}
 nav{display:flex;gap:6px;overflow-x:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
 nav a{white-space:nowrap;padding:7px 14px;border-radius:999px;background:#e5e6ec;color:var(--ink);text-decoration:none;font-size:14px}
@@ -25,3 +25,11 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 .step{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.dot{width:14px;height:14px;border-radius:50%;background:#cfd2da;margin-top:5px;flex:none}
 .dot.p{background:#e0a100}.dot.d{background:var(--ok)}
 .login{max-width:380px;margin:8vh auto}
+.menu{position:relative}.menu summary{list-style:none;cursor:pointer;padding:8px 16px;border-radius:999px;background:var(--ink);color:#fff;font-size:15px;font-weight:600}
+.menu summary::-webkit-details-marker{display:none}
+.menu .panel{position:absolute;inset-inline-end:0;top:46px;width:min(300px,86vw);max-height:78vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:8px}
+.menu .panel a{display:block;padding:11px 14px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:16px}
+.menu .panel a.on{background:#e5e6ec;font-weight:600}.menu .sep{padding:10px 14px 4px;color:var(--mut);font-size:13px;border-top:1px solid var(--line);margin-top:6px}
+nav.wide{display:none;width:100%}@media(min-width:900px){nav.wide{display:flex}}
+.menu .sep.first{border-top:0;margin-top:0}.menu .langs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 10px 8px}
+.menu .langs a{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px}.menu .langs a.on{background:var(--ink);color:#fff}

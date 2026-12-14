@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.1.2.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.1.3.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -57,6 +57,7 @@ was written. Requirements that live only there are not in this list yet.
 | R-45 | Hosting in the EU for personal data | PARTIAL | Test site runs in Frankfurt. Production server not chosen |
 | R-46 | A test site the owner can try, with sample data only | VERIFIED | https://oppartner-test.onrender.com (free plan, data resets on every restart) |
 | R-47 | Every change committed to GitHub with a version; earlier versions never deleted | VERIFIED | `CHANGELOG.md` and the commit history from v0.1.0 |
+| R-48 | A Menu button on every page; the menu lists the pages and has a Language item to choose the language | VERIFIED | Check "every page has a Menu button with all pages, the five languages and sign out" (owner, 14 Dec, after first try of the test site) |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -80,5 +81,5 @@ was written. Requirements that live only there are not in this list yet.
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.1.2 (Phase 1, 47 lines)
-VERIFIED 29 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 6 · NOT_IMPLEMENTED 3 · OPEN_DECISION 1. Recount when lines change.
+## Counts at v0.1.3 (Phase 1, 48 lines)
+VERIFIED 30 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 6 · NOT_IMPLEMENTED 3 · OPEN_DECISION 1. Recount when lines change.

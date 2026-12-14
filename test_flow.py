@@ -126,6 +126,9 @@ with A.app.app_context(): check(A.q1("select status from customers where id=2")[
 r = anna.post("/customers", company="Second AG", product="Counselina")
 check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
 
+home = anna.get("/").get_data(as_text=True)
+check('class="menu"' in home and all(f'href="/lang/{k}"' in home for k in ("en", "de", "ar", "fa", "tr")) and "/logout" in home,
+      "every page has a Menu button with all pages, the five languages and sign out")
 fa = anna.c.get("/lang/fa", follow_redirects=True).get_data(as_text=True)
 check('dir="rtl"' in fa and "مشتری‌ها" in fa, "Persian interface, right-to-left")
 z = boss.get("/export"); check(z.status_code == 200 and z.data[:2] == b"PK" and b"correct-horse" not in z.data, "export works, without passwords")

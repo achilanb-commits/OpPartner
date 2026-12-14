@@ -215,6 +215,7 @@ _ROWS = [
 ("Sold","Verkauft","مُباع","فروخته‌شده","Satıldı"),
 ("The page was out of date. Please try again.","Die Seite war nicht mehr aktuell. Bitte noch einmal versuchen.","الصفحة كانت قديمة. حاول مرة أخرى.","صفحه قدیمی شده بود. لطفاً دوباره امتحان کنید.","Sayfa güncel değildi. Lütfen tekrar deneyin."),
 ("Test site: the code is already filled in. Just press Confirm.","Testseite: Der Code ist schon eingetragen. Einfach Bestätigen drücken.","موقع تجريبي: الرمز مكتوب مسبقاً. اضغط تأكيد فقط.","سایت تست: کد از قبل نوشته شده. فقط «تأیید» را بزنید.","Test sitesi: kod zaten yazılı. Sadece Onayla'ya basın."),
+("Menu","Menü","القائمة","منو","Menü"),
 ("Action","Aktion","الإجراء","کار","İşlem"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}

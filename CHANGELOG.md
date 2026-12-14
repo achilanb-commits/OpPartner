@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.1.3 (14 Dec 2026)
+- New Menu button at the top of every page. It lists all pages, the language choice and sign out (R-48).
+  On phones the row of page buttons is replaced by this menu; wide screens keep the row as well.
+
 ## v0.1.2 (14 Dec 2026)
 - Added the project's memory: `CLAUDE.md` (rules every session reads first) and `REQUIREMENTS.md`
   (every owner decision with its real status and evidence). No change to the site itself.
