@@ -2,8 +2,8 @@
 <a class="back" href="{{url_for('home')}}">‹ {{t('Home')}}</a>
 <div class="phead" style="--c:{{card.color}}">{{m.ico(card, 56)}}<div><h1>{{card.name}}</h1>
 <p class="mut">{% if not partner %}{{card.customers}} {{t('Customers')}} · {% endif %}{{card.projects}} {{t('Projects')}} · {{card.nfiles}} {{t('files')}}</p></div></div>
-{% if not partner and card.name!='Original Pictures' %}<div class="tabs"><a class="{{'on' if view=='negotiation'}}" href="?view=negotiation">{{t('In negotiation')}}</a><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('Documents')}}</a></div>
-{% elif partner %}<div class="tabs"><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('Documents')}}</a></div>{% endif %}
+{% if not partner and card.name!='Original Pictures' %}<div class="tabs"><a class="{{'on' if view=='negotiation'}}" href="?view=negotiation">{{t('In negotiation')}}</a><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('OP Data')}}</a></div>
+{% elif partner %}<div class="tabs"><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('OP Data')}}</a></div>{% endif %}
 
 {% if view=='negotiation' and card.name!='Original Pictures' %}
 <div class="card"><h2>{{t('Where the deals stand')}}</h2><div class="pipe four">{% for st,n in stages %}<div class="{{'has' if n}}"><b>{{n}}</b><span>{{t(st)}}</span></div>{% endfor %}</div></div>
@@ -28,7 +28,7 @@
 {% endif %}
 
 {% if view=='docs' %}
-<div class="card"><h2>{{t('Documents')}} <span class="count">{{lib|length + lib_other|length}}</span></h2>
+<div class="card"><h2>{{t('OP Data')}} <span class="count">{{lib|length + lib_other|length}}</span></h2>
 {% if auds|length > 1 %}<label>{{t('For whom')}}</label><div class="tabs wrap"><a class="{{'on' if not aud}}" href="?view=docs&fmt={{fmt}}">{{t('All')}}</a>{% for a in auds %}<a class="{{'on' if aud==a}}" href="?view=docs&aud={{a|urlencode}}&fmt={{fmt}}">{{t(a)}}</a>{% endfor %}</div>{% endif %}
 {% if fmts|length > 1 %}<label>{{t('Format')}}</label><div class="tabs wrap"><a class="{{'on' if not fmt}}" href="?view=docs&aud={{aud|urlencode}}">{{t('All')}}</a>{% for f in fmts %}<a class="{{'on' if fmt==f}}" href="?view=docs&aud={{aud|urlencode}}&fmt={{f}}">{{t(f)}}</a>{% endfor %}</div>{% endif %}
 {% for r in lib %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{t(r.fmt)}} · {{t(r.audience)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %}<span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</a>{% with kind='file', id=r.id, back=request.full_path %}{% include '_arch.html' %}{% endwith %}{% else %}<p class="mut">{{t('No files in this language yet.')}}</p>{% endfor %}

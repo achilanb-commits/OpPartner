@@ -416,6 +416,9 @@ _ROWS = [
 ("Image","Bild","صورة","تصویر","Görsel"),
 ("No files in this language yet.","Noch keine Dateien in dieser Sprache.","لا ملفات بهذه اللغة بعد.","هنوز فایلی به این زبان نیست.","Bu dilde henüz dosya yok."),
 ("In other languages","In anderen Sprachen","بلغات أخرى","به زبان‌های دیگر","Diğer dillerde"),
+("PowerPoint","PowerPoint","باوربوينت","پاورپوینت","PowerPoint"),
+("Word and Excel","Word und Excel","وورد وإكسل","ورد و اکسل","Word ve Excel"),
+("Other files","Andere Dateien","ملفات أخرى","فایل‌های دیگر","Diğer dosyalar"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:

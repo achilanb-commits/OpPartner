@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.8.1 (14 Dec 2026)
+- The new tab is called "OP Data". Its format groups are PDF, PowerPoint, Video, Word and Excel, Other files
+  (owner's wording, R-87). 105 checks pass.
+
 ## v0.8.0 (14 Dec 2026)
 - Product page: new "Documents" tab with every file of the product, filtered by audience and by format, in the
   language of the site first (R-87). Files and the have / missing list moved there from the other two tabs.

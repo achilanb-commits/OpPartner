@@ -150,18 +150,23 @@ check('class="no">○ Video' in ph and 'class="no">○ Price list' in ph and "�
       "product page lists the six parts of a sales pack (Policy 12.2) and marks the missing ones")
 check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
 check('class="pack"' in ph and 'class="pack"' not in sig and 'class="pack"' not in neg and "WL deck v2" not in neg and "WL deck v2" not in sig,
-      "files and the sales pack list (have / missing) live under the 'Documents' tab, not under 'In negotiation' or 'Signed partners'")
+      "files and the sales pack list (have / missing) live under the 'OP Data' tab, not under 'In negotiation' or 'Signed partners'")
 boss.post("/library/new", title="WL partner guide", product="White-label AI", category="Introduction", audience="Partners", language="en", _files={"file": (io.BytesIO(b"x"), "guide.mp4")})
+boss.post("/library/new", title="WL slides", product="White-label AI", category="Sales presentation", audience="Sales", language="en", _files={"file": (io.BytesIO(b"x"), "talk.pptx")})
+boss.post("/library/new", title="WL price sheet", product="White-label AI", category="Other", audience="Sales", language="en", _files={"file": (io.BytesIO(b"x"), "prices.xlsx")})
 boss.post("/library/new", title="WL Persian intro", product="White-label AI", category="Introduction", audience="Sales", language="fa", _files={"file": (io.BytesIO(b"x"), "fa.pdf")})
 D = lambda u, qs="": u.get("/product/white-label-ai?view=docs" + qs).get_data(as_text=True)
 b_all, b_par, b_vid, b_pdf = D(boss), D(boss, "&aud=Partners"), D(boss, "&fmt=Video"), D(boss, "&fmt=PDF")
 check("WL partner guide" in b_all and "WL deck v2" in b_all and "WL partner guide" in b_par and "WL deck v2" not in b_par and "WL partner guide" in b_vid and "WL deck v2" not in b_vid and "WL deck v2" in b_pdf and "WL partner guide" not in b_pdf,
-      "Documents tab: every file of the product, filtered by audience (sales, partners, end users) and by format (PDF, document, video)")
+      "OP Data tab: every file of the product, filtered by audience (sales, partners, end users) and by format")
+b_ppt, b_wx = D(boss, "&fmt=PowerPoint"), D(boss, "&fmt=Word+and+Excel")
+check(">OP Data<" in b_all and "WL slides" in b_ppt and "WL price sheet" not in b_ppt and "WL price sheet" in b_wx and "WL slides" not in b_wx and all(f in b_all for f in ("fmt=PDF", "fmt=PowerPoint", "fmt=Video", "fmt=Word")),
+      "the tab is called 'OP Data' and its format groups are PDF, PowerPoint, Video, Word and Excel, and other files")
 check("WL partner guide" not in D(anna) and "aud=Partners" not in D(anna) and "WL partner guide" in D(part) and "WL deck v2" not in D(part) and "?view=docs" in part.get("/product/white-label-ai").get_data(as_text=True),
-      "a seller sees no partner files and a partner no sales files in the Documents tab")
+      "a seller sees no partner files and a partner no sales files in the OP Data tab")
 anna.c.get("/lang/fa"); fa_page = D(anna); anna.c.get("/lang/en")
 check(fa_page.index("WL Persian intro") < fa_page.index("WL deck v2") and "به زبان‌های دیگر" in fa_page.split("WL Persian intro")[1].split("WL deck v2")[0] and "In other languages" in D(anna).split("WL deck v2")[1],
-      "the Documents tab follows the language of the site: files in that language first, the rest under 'In other languages'")
+      "the OP Data tab follows the language of the site: files in that language first, the rest under 'In other languages'")
 check("Lead One Ltd" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
 pp = part.get("/product/white-label-ai").get_data(as_text=True)
 check('href="/projects/1"' in pp and "Lead One Ltd" not in pp and "?view=negotiation" not in pp, "partner sees only the signed view with his own project")
@@ -256,7 +261,7 @@ check("reversed" in ap and "7494.00" not in ap and anna.post("/payments", action
 # contract draft on the product page (R-78)
 boss.post("/library/new", title="WL contract draft", product="White-label AI", category="Contract draft", audience="Sales", language="en", _files={"file": (io.BytesIO(b"x"), "d.pdf")})
 check("WL contract draft" in anna.get("/product/white-label-ai?view=docs").get_data(as_text=True) and "WL contract draft" not in part.get("/product/white-label-ai?view=docs").get_data(as_text=True),
-      "a contract draft added for sales shows in the product's Documents tab next to the price list and the sales deck, for sales people only")
+      "a contract draft added for sales shows in the product's OP Data tab next to the price list and the sales deck, for sales people only")
 # language chosen in the browser survives a reset of the user record (R-81); seller is picked by type, then name (R-82)
 anna.c.get("/lang/fa")
 with A.app.app_context(): A.ex("update users set lang='en' where id=?", anna_id)

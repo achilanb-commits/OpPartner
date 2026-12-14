@@ -379,11 +379,12 @@ def my_products():
     if g.user["role"] == "partner": mine = {r["product"] for r in visible_projects() if r["product"]}
     return [p for p in PRODUCTS if p in mine]
 
-FORMATS = ["PDF", "Document", "Video", "Image", "Other"]
-_EXT = {"pdf": "PDF", "mp4": "Video", "mov": "Video", "webm": "Video", "m4v": "Video", "avi": "Video", "mkv": "Video",
-        "png": "Image", "jpg": "Image", "jpeg": "Image", "gif": "Image", "webp": "Image", "svg": "Image"}
-_EXT.update({e: "Document" for e in ("doc", "docx", "txt", "md", "rtf", "odt", "ppt", "pptx", "key", "xls", "xlsx", "csv", "pages", "numbers")})
-def file_format(filename): return _EXT.get((filename or "").rsplit(".", 1)[-1].lower(), "Other")
+FORMATS = ["PDF", "PowerPoint", "Video", "Word and Excel", "Other files"]       # groups of the "OP Data" tab, as the owner named them
+_EXT = {"pdf": "PDF"}
+_EXT.update({e: "PowerPoint" for e in ("ppt", "pptx", "pps", "ppsx", "key", "odp")})
+_EXT.update({e: "Video" for e in ("mp4", "mov", "webm", "m4v", "avi", "mkv")})
+_EXT.update({e: "Word and Excel" for e in ("doc", "docx", "rtf", "odt", "pages", "xls", "xlsx", "csv", "ods", "numbers")})
+def file_format(filename): return _EXT.get((filename or "").rsplit(".", 1)[-1].lower(), "Other files")
 
 def product_customers(name):
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.product=?"
@@ -1248,7 +1249,7 @@ def seed_demo():
                 ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales"),
                 ("Sample: white-label contract draft", "White-label AI", "Contract draft", "Sales")):     # placeholder; the real draft goes on the production site
             text = "Sample file for the test site. It stands in for: " + title[8:]
-            ext = "pdf" if cat in ("Sales presentation", "Price list", "Contract draft") else "txt"      # two formats, so the format filter shows
+            ext = "pdf" if cat in ("Sales presentation", "Price list", "Contract draft") else "txt"      # two groups, so the format filter shows
             stored = secrets.token_hex(8) + "_sample." + ext
             with open(os.path.join(UP, stored), "wb") as f: f.write(tiny_pdf(text) if ext == "pdf" else (text + "\n").encode())
             ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,uploaded_by) "
