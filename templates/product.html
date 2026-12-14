@@ -2,16 +2,16 @@
 <a class="back" href="{{url_for('home')}}">‹ {{t('Home')}}</a>
 <div class="phead" style="--c:{{card.color}}">{{m.ico(card, 56)}}<div><h1>{{card.name}}</h1>
 <p class="mut">{% if not partner %}{{card.customers}} {{t('Customers')}} · {% endif %}{{card.projects}} {{t('Projects')}} · {{card.nfiles}} {{t('files')}}</p></div></div>
-{% if not partner and card.name!='Original Pictures' %}<div class="tabs"><a class="{{'on' if view=='negotiation'}}" href="?view=negotiation">{{t('In negotiation')}}</a><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('OP Data')}}</a></div>
+{% if not partner and card.name!=INFO_ONLY %}<div class="tabs"><a class="{{'on' if view=='negotiation'}}" href="?view=negotiation">{{t('In negotiation')}}</a><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('OP Data')}}</a></div>
 {% elif partner %}<div class="tabs"><a class="{{'on' if view=='signed'}}" href="?view=signed">{{t('Signed partners')}}</a><a class="{{'on' if view=='docs'}}" href="?view=docs">{{t('OP Data')}}</a></div>{% endif %}
 
-{% if view=='negotiation' and card.name!='Original Pictures' %}
+{% if view=='negotiation' and card.name!=INFO_ONLY %}
 <div class="card"><h2>{{t('Where the deals stand')}}</h2><div class="pipe four">{% for st,n in stages %}<div class="{{'has' if n}}"><b>{{n}}</b><span>{{t(st)}}</span></div>{% endfor %}</div></div>
 <div class="card"><h2>{{t('In negotiation')}} <a class="btn small" href="{{url_for('customers')}}">+ {{t('Register a customer')}}</a></h2>
 {% for c in custs %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{t(c.stage)}}{% if c.market %} · {{c.market}}{% endif %}{% if staff %} · {{c.seller}}{% endif %}</span>{{m.st(c.status)}}</a>{% else %}<p class="mut">{{t('Nothing in negotiation yet.')}}</p>{% endfor %}</div>
 {% endif %}
 
-{% if view=='signed' and card.name!='Original Pictures' %}
+{% if view=='signed' and card.name!=INFO_ONLY %}
 <div class="card"><h2>{{t('Signed partners')}}</h2>
 {% for p in signed %}{% if p.project %}<a class="line col" href="{{url_for('project',i=p.project)}}"><span class="rowx"><b>{{p.name}}</b><span class="mut">{{p.who}} ›</span></span>
 <span class="bar"><i style="width:{{(100*p.done/p.total)|int if p.total else 0}}%"></i></span><span class="mut">{{p.done}} / {{p.total}} {{t('steps done')}}{% if p.now %} · {{t('Now')}}: {{t(p.now)}}{% endif %}</span></a>
@@ -34,6 +34,6 @@
 {% for r in lib %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{t(r.fmt)}} · {{t(r.audience)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %}<span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</a>{% with kind='file', id=r.id, back=request.full_path %}{% include '_arch.html' %}{% endwith %}{% else %}<p class="mut">{{t('No files in this language yet.')}}</p>{% endfor %}
 {% if lib_other %}<h2>{{t('In other languages')}}</h2>{% for r in lib_other %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{t(r.fmt)}} · {{t(r.audience)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %}<span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</a>{% with kind='file', id=r.id, back=request.full_path %}{% include '_arch.html' %}{% endwith %}{% endfor %}{% endif %}
 {% if staff %}<p><a class="btn small lite" href="{{url_for('library',product=card.name)}}">{{t('Add or replace an item')}}</a></p>{% endif %}</div>
-{% if not partner and card.name!='Original Pictures' %}<details class="card"><summary>{{t('What we have and what is missing')}}</summary><div class="pack">{% for c,have in pack %}<span class="{{'yes' if have else 'no'}}">{{'✓' if have else '○'}} {{t(c)}}</span>{% endfor %}</div></details>{% endif %}
+{% if not partner and card.name!=INFO_ONLY %}<details class="card"><summary>{{t('What we have and what is missing')}}</summary><div class="pack">{% for c,have in pack %}<span class="{{'yes' if have else 'no'}}">{{'✓' if have else '○'}} {{t(c)}}</span>{% endfor %}</div></details>{% endif %}
 {% endif %}
 {% endblock %}

@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.8.2.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.9.0.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -103,6 +103,7 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | R-85 | A seller works only with the products in the contract: sees only those products, files and price lists, and registers customers only for them (Policy 3.3; owner asked on 14 Dec 2026 how this works) | VERIFIED | v0.6.7. Seeing was already limited (checks "library: only own products...", "a seller cannot open a product that is not in the contract"). The gap found: a customer could be registered for any product. Closed: check "a seller registers customers only for the products in the contract...". On the test site every sample person has all products, so the limit is not visible there until management unticks products on a person's page |
 | R-86 | Management can remove what it wants: beside every file, contract, customer, payment and partner status page there is an "Archive" control, and things can also be deleted (owner, 14 Dec 2026: "whatever we want to delete or archive") | VERIFIED | v0.7.0. Management only. Archive hides the item everywhere, keeps it on record and logs it; the "Archive" page (management tools) restores it. From that page an archived file, contract or status page can be deleted for good. Customers and payments are archive-only because commission records hang on them. Three checks, from "management archives a file..." to "deleting for good works only on an archived file, contract or status page...". Not covered: people (their access is closed instead), reports, notes |
 | R-87 | Each product page has a third tab, "OP Data" (owner renamed it from "Documents" the same day), next to "In negotiation" and "Signed partners". It is the place of opdata.cc inside this site: every file of the product, filtered by audience (sales, partners, end users) and by format. The format groups are the owner's: PDF, PowerPoint, Video, Video link, Word and Excel, Other files; a video can be an uploaded file or a link. No language picker: it follows the language chosen in the menu. The list "what we have and what is missing" moves there and no longer sits under "In negotiation" (owner, 14 Dec 2026; replaces the placement in R-79) | VERIFIED | v0.8.2. Six checks, from "files and the sales pack list (have / missing) live under the 'OP Data' tab..." to "the OP Data tab follows the language of the site...". Own decisions to confirm with the owner: filters are chips, not drop-downs; files in other languages are still listed, below, under "In other languages"; the have / missing list is folded at the bottom and hidden from partners. The real opdata content is still R-51 (blocked) |
+| R-88 | Product names, set by the owner on 14 Dec 2026: "White-label AI"; "White-label Legal AI" (was Counselina, which is the legal white-label); "AI Content Signer"; "OP Inference" (new in the list: inference can be sold on its own); "OP Capture SDK"; "Bokamo Social Media" (was the entry "Original Pictures", whose meaning was unclear). "StickyCapture" was not a separate product: it was OP Capture SDK, misheard, and is removed | VERIFIED | v0.9.0. Check "products carry the owner's names...". Data stored under the old names is moved on start-up. Bokamo Social Media stays information only (files, no customer registration), as the earlier entry was. **Conflict to settle with the owner:** the Sales Network Policy draft v2.0 still lists Counselina and StickyCapture as products in Schedule B, and section 1.4 says OP Inference and the social app earn no commission under the Policy. The site now offers OP Inference for customer registration; the Policy text has to follow, or OP Inference has to become information only |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -126,5 +127,5 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.8.2 (Phase 1, 87 lines)
-VERIFIED 62 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.9.0 (Phase 1, 88 lines)
+VERIFIED 63 · IMPLEMENTED_UNVERIFIED 9 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.

@@ -28,15 +28,19 @@ ROLE_NAMES = {"admin": "Management", "coordinator": "Coordinator", "employee": "
               "seller": "Commission seller or referrer", "specialist": "Young specialist with advance",
               "partner": "Partner"}
 RATE_GROUPS = ["seller", "referrer", "employee"]
-PRODUCTS = ["White-label AI", "Counselina", "AI Content Signer", "StickyCapture", "OP Capture SDK", "Original Pictures"]
+# Names set by the owner on 14 Dec 2026 (R-88). RENAMED maps the earlier names, for data entered before that.
+PRODUCTS = ["White-label AI", "White-label Legal AI", "AI Content Signer", "OP Inference", "OP Capture SDK", "Bokamo Social Media"]
+# "StickyCapture" was never a product of its own: it was OP Capture SDK, misheard. Its place in the list goes to OP Inference.
+RENAMED = {"Counselina": "White-label Legal AI", "StickyCapture": "OP Capture SDK", "Original Pictures": "Bokamo Social Media"}
+INFO_ONLY = "Bokamo Social Media"        # shown with its files only: no customers are registered for it (Policy 1.4)
 # slug, colour and icon (24x24 stroke paths) of each product, used by the product pages
 PRODUCT_META = {
     "White-label AI": ("white-label-ai", "#5b5bd6", '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
-    "Counselina": ("counselina", "#0f9d8a", '<path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-2.5 6a3 3 0 0 0 5 0L5 8Zm14 0-2.5 6a3 3 0 0 0 5 0L19 8Z"/>'),
+    "White-label Legal AI": ("white-label-legal-ai", "#0f9d8a", '<path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-2.5 6a3 3 0 0 0 5 0L5 8Zm14 0-2.5 6a3 3 0 0 0 5 0L19 8Z"/>'),
     "AI Content Signer": ("ai-content-signer", "#0b1826", '<path d="M12 3l2.5 2 3.2-.2.8 3.1 2.5 2-1.5 2.8.4 3.2-3 .9-1.7 2.7-3.2-1-3.2 1-1.7-2.7-3-.9.4-3.2L2.9 9.9l2.5-2 .8-3.1 3.2.2L12 3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),
-    "StickyCapture": ("stickycapture", "#e5484d", '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8l-6 6H6a2 2 0 0 1-2-2V6Z"/><path d="M20 14h-4a2 2 0 0 0-2 2v4"/>'),
+    "OP Inference": ("op-inference", "#e5484d", '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>'),
     "OP Capture SDK": ("op-capture-sdk", "#2f7a96", '<path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/>'),
-    "Original Pictures": ("original-pictures", "#4aa3c7", '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
+    "Bokamo Social Media": ("bokamo-social-media", "#4aa3c7", '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="m8.2 10.8 6.6-3.6M8.2 13.2l6.6 3.6"/>'),
 }
 SLUGS = {v[0]: k for k, v in PRODUCT_META.items()}
 PACK = ["Introduction", "Video", "Questions and answers", "Product demo", "Price list", "Reference customer"]  # Policy 12.2
@@ -155,6 +159,10 @@ def init_db():
         add_col("markets", "extended")
         for tb in ("library", "customers", "projects", "documents", "payments"): add_col(tb, "archived")   # v0.7.0
         add_col("customers", "prev_status"); add_col("library", "link")
+        for was, is_now in RENAMED.items():                             # v0.9.0: products renamed by the owner
+            for tb in ("customers", "library", "projects"): db().execute(f"update {tb} set product=? where product=?", (is_now, was))
+            for u in db().execute("select id,products from users where products like ?", ("%" + was + "%",)).fetchall():
+                db().execute("update users set products=? where id=?", (",".join(is_now if p == was else p for p in u["products"].split(",")), u["id"]))
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -277,7 +285,7 @@ def _ctx():
         if u["role"] != "partner": nav += [("Prices and commissions", url_for("rates"))]
         nav += [("Account", url_for("account"))]
     return dict(t=t, user=u, lang=lang(), rtl=lang() in RTL, csrf=csrf, nav=nav, staff=staff(), admin=admin(),
-                sells=sells(), SITE=SITE, PM=PRODUCT_META, GROUP_NAMES=dict(GROUPS), LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
+                sells=sells(), SITE=SITE, PM=PRODUCT_META, GROUP_NAMES=dict(GROUPS), INFO_ONLY=INFO_ONLY, LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
 
 @app.after_request
 def _after(resp):
@@ -426,7 +434,7 @@ def product(slug):
             return redirect(url_for("project", i=pid))
         return redirect(url_for("product", slug=slug, view="signed"))
     partner = g.user["role"] == "partner"
-    first = "docs" if name == "Original Pictures" else "signed" if partner else "negotiation"
+    first = "docs" if name == INFO_ONLY else "signed" if partner else "negotiation"
     view = request.args.get("view", first)
     if view not in ("negotiation", "signed", "docs") or (partner and view == "negotiation"): view = first
     # R-87: the "Documents" tab holds every file of the product (the place of opdata.cc), filtered by audience and by format.
@@ -531,9 +539,10 @@ def summary():
                 "where p.archived is null and s.status='In progress' and date(s.updated)<=? order by s.updated", plus(-14)))
 
 # ---------- search (R-58) ----------
-PRODUCT_WORDS = {"White-label AI": ("whitelabel", "وایت لیبل", "وایت‌لیبل"), "Counselina": ("کانسلینا", "کانسلینا حقوقی"),
-                 "AI Content Signer": ("ai signer", "ساینر", "امضای محتوا"), "StickyCapture": ("sticky capture", "استیکی کپچر"),
-                 "OP Capture SDK": ("sdk", "اس دی کی", "کپچر"), "Original Pictures": ("اورجینال پیکچرز",)}
+PRODUCT_WORDS = {"White-label AI": ("whitelabel", "وایت لیبل", "وایت‌لیبل"),
+                 "White-label Legal AI": ("counselina", "legal", "کانسلینا", "لیگال", "حقوقی", "وایت لیبل لیگال"),
+                 "AI Content Signer": ("ai signer", "ساینر", "امضای محتوا"), "OP Inference": ("inference", "اینفرنس", "اوپی اینفرنس"),
+                 "OP Capture SDK": ("sdk", "اس دی کی", "کپچر"), "Bokamo Social Media": ("bokamo", "social", "بوکامو", "سوشال مدیا", "سوشال")}
 
 def fold(text):
     """For matching only: lower case, no spaces, hyphens or half-spaces, Arabic and Persian letter forms made equal."""
@@ -589,7 +598,7 @@ def lib_visible(row):
     if staff(): return True
     if row["internal"] or not row["current"]: return False
     prods = [p.strip() for p in (g.user["products"] or "").split(",") if p.strip()]
-    if row["product"] not in prods and row["product"] != "Original Pictures": return False
+    if row["product"] not in prods and row["product"] != INFO_ONLY: return False
     if g.user["role"] == "partner": return row["audience"] in ("Partners", "End users")
     return row["audience"] in ("Sales", "End users")
 
@@ -646,7 +655,7 @@ def rates():
     hist = q("select r.*,u.name who from rates r left join users u on u.id=r.changed_by order by r.ts desc,r.id desc")
     prices = []                                   # price lists per product (R-57), newest version of each
     for name in my_products():
-        if name == "Original Pictures": continue
+        if name == INFO_ONLY: continue
         items = [r for r in q("select * from library where current=1 and product=? and category='Price list' order by ts desc", name) if lib_visible(r)]
         prices.append(dict(product_card(name), lists=items))
     return render_template("rates.html", cur=cur, hist=hist, RATE_GROUPS=RATE_GROUPS, prices=prices)
@@ -843,7 +852,7 @@ def customers():
     rows = q(base + " order by c.ts desc") if staff() else q(base + " and " + mine_sql(g.user["id"]) + " order by c.ts desc")
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
-    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p != "Original Pictures"], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_sell=[p for p in my_products() if p != INFO_ONLY], can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != INFO_ONLY],
                            sellers=q("select id,name,role from users where active=1 and role in ('employee','seller','specialist') order by name") if staff() else [],
                            SELLER_GROUPS=[x for x in GROUPS if x[0] in ("employee", "seller", "specialist")])
 
@@ -1237,9 +1246,9 @@ def seed_demo():
                       plus(follow) if follow is not None else None)
         c1 = cust("seller", "Example GmbH", "White-label AI", "Austria", "approved", "Signed", 60, None)
         cust("seller", "Sample Trading LLC", "White-label AI", "Turkey", "approved", "Contract negotiation", 8, 0)
-        cust("seller", "Demo Media AG", "Counselina", "", "pending", "Introduced", 0, None)
+        cust("seller", "Demo Media AG", "White-label Legal AI", "", "pending", "Introduced", 0, None)
         cust("specialist", "Placeholder Insurance Ltd", "OP Capture SDK", "", "approved", "Demo or price offer", 70, 2)
-        cust("specialist", "Fictional Delivery Co", "StickyCapture", "", "approved", "Meeting held", 45, 0)
+        cust("specialist", "Fictional Delivery Co", "OP Inference", "", "approved", "Meeting held", 45, 0)
         cust("employee", "Test Retail Group", "AI Content Signer", "", "approved", "Introduced", 85, 5)
         ex("insert into markets(country,status,customer_id) values('Austria','Sold',?) on conflict(country) do update set status='Sold'", c1)
         ex("insert into markets(country,status,hold_until) values('Turkey','In negotiation',?)", plus(40))
@@ -1249,7 +1258,7 @@ def seed_demo():
                 ("Sample: white-label price list", "White-label AI", "Price list", "Sales"),
                 ("Sample: partner introduction", "White-label AI", "Introduction", "Partners"),
                 ("Sample: partner agreement draft", "White-label AI", "Contract draft", "Partners"),
-                ("Sample: Counselina introduction", "Counselina", "Introduction", "Sales"),
+                ("Sample: White-label Legal AI introduction", "White-label Legal AI", "Introduction", "Sales"),
                 ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales"),
                 ("Sample: white-label contract draft", "White-label AI", "Contract draft", "Sales")):     # placeholder; the real draft goes on the production site
             text = "Sample file for the test site. It stands in for: " + title[8:]

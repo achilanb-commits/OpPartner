@@ -2,6 +2,11 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.9.0 (14 Dec 2026)
+- Product names as the owner set them (R-88): White-label Legal AI (was Counselina), OP Inference (new),
+  Bokamo Social Media (was Original Pictures). StickyCapture is removed: it was OP Capture SDK. Stored data moves
+  to the new names on start-up. Search still finds "Counselina". 107 checks pass.
+
 ## v0.8.2 (14 Dec 2026)
 - A library item can be a link to a video instead of a file (https only). OP Data has a sixth group, "Video link",
   and always shows all six groups (R-87). 106 checks pass.

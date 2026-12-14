@@ -118,10 +118,10 @@ boss.post("/library/new", title="WL deck", product="White-label AI", category="S
           _files={"file": (io.BytesIO(b"x"), "deck.pdf")})
 boss.post("/library/new", title="Secret plan", product="White-label AI", category="Other", audience="Sales", language="en", internal="1",
           _files={"file": (io.BytesIO(b"x"), "s.pdf")})
-boss.post("/library/new", title="Counselina deck", product="Counselina", category="Sales presentation", audience="Sales", language="en",
+boss.post("/library/new", title="White-label Legal AI deck", product="White-label Legal AI", category="Sales presentation", audience="Sales", language="en",
           _files={"file": (io.BytesIO(b"x"), "c.pdf")})
 lib = anna.get("/library").get_data(as_text=True)
-check("WL deck" in lib and "Secret plan" not in lib and "Counselina deck" not in lib, "library: only own products, no internal items")
+check("WL deck" in lib and "Secret plan" not in lib and "White-label Legal AI deck" not in lib, "library: only own products, no internal items")
 check(anna.get("/library/2").status_code == 404, "internal file cannot be opened by direct link")
 boss.post("/library/new", title="WL deck v2", product="White-label AI", category="Sales presentation", audience="Sales", language="en", replaces="1",
           _files={"file": (io.BytesIO(b"y"), "deck2.pdf")})
@@ -148,7 +148,7 @@ bsig = boss.get("/product/white-label-ai?view=signed").get_data(as_text=True)
 check(re.search(r'href="/projects/1"><b>Austria</b>', bsig) is not None, "a sold market row opens that partner's status page")
 check('class="no">○ Video' in ph and 'class="no">○ Price list' in ph and "✓" not in ph.split('class="pack"')[1].split("</div>")[0],
       "product page lists the six parts of a sales pack (Policy 12.2) and marks the missing ones")
-check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
+check(anna.get("/product/white-label-legal-ai").status_code == 404, "a seller cannot open a product that is not in the contract")
 check('class="pack"' in ph and 'class="pack"' not in sig and 'class="pack"' not in neg and "WL deck v2" not in neg and "WL deck v2" not in sig,
       "files and the sales pack list (have / missing) live under the 'OP Data' tab, not under 'In negotiation' or 'Signed partners'")
 boss.post("/library/new", title="WL partner guide", product="White-label AI", category="Introduction", audience="Partners", language="en", _files={"file": (io.BytesIO(b"x"), "guide.mp4")})
@@ -197,9 +197,9 @@ check("Please give the reason" in r.get_data(as_text=True), "rejecting a registr
 coord.post(f"/customers/{rid}", action="reject", reason="No plausible route to the customer")
 cd = ben.get(f"/customers/{rid}").get_data(as_text=True)
 check("No plausible route" in cd and "CEO" in cd and "example.org" in cd, "the seller sees the reason; the entry holds country, website, contact role and first contact (Policy 5.2)")
-coord.post(f"/people/{ben_id}", action="edit", products=["White-label AI", "Counselina"], rate_group="referrer", lang="en")
+coord.post(f"/people/{ben_id}", action="edit", products=["White-label AI", "White-label Legal AI"], rate_group="referrer", lang="en")
 with A.app.app_context(): bu = A.q1("select products,rate_group from users where id=?", ben_id)
-check("Counselina" in bu["products"] and bu["rate_group"] == "seller", "coordinator sets data room access; the rate group stays with management (Policy 13.1)")
+check("White-label Legal AI" in bu["products"] and bu["rate_group"] == "seller", "coordinator sets data room access; the rate group stays with management (Policy 13.1)")
 bh = boss.get("/").get_data(as_text=True); ah = anna.get("/").get_data(as_text=True)
 check(all(f'href="/group/{r}"' in bh for r in ("admin", "coordinator", "employee", "seller", "specialist", "partner")) and 'href="/customers"' not in bh.split("</header>")[0],
       "management menu: six groups of people, no flat list of pages")
@@ -210,8 +210,8 @@ check("Example GmbH" in boss.get(f"/people/{anna_id}").get_data(as_text=True), "
 boss.post("/library/new", title="WL prices 2027", product="White-label AI", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")})
 pr = anna.get("/rates").get_data(as_text=True)
 check('class="yes">✓ Price list' in anna.get("/product/white-label-ai?view=docs").get_data(as_text=True), "a part of the pack turns to 'have' once its file is added")
-check("WL prices 2027" in pr and "Commission rates" in pr and "Counselina" not in pr, "'Prices and commissions' shows the price lists of the seller's products and the rates")
-check(coord.post("/library/new", title="x", product="Counselina", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")}).status_code == 403,
+check("WL prices 2027" in pr and "Commission rates" in pr and "White-label Legal AI" not in pr, "'Prices and commissions' shows the price lists of the seller's products and the rates")
+check(coord.post("/library/new", title="x", product="White-label Legal AI", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")}).status_code == 403,
       "only management can add a price list")
 home = anna.get("/").get_data(as_text=True)
 check('class="menu"' in home and all(f'href="/lang/{k}"' in home for k in ("en", "de", "ar", "fa", "tr")) and "/logout" in home,
@@ -237,7 +237,7 @@ sm = boss.get("/summary").get_data(as_text=True)
 check("Intro Only GmbH" in sm and "49960.00" in sm and re.search(r'id="q".*Ben', sm, re.S) and not re.search(r'id="q".*Anna', sm, re.S) and anna.get("/summary").status_code == 403,
       "weekly summary: new registrations, payments and who has not reported; staff only")
 # advance of a young specialist (Policy 9)
-ben.post("/customers", company="Ben Lead SA", product="Counselina"); 
+ben.post("/customers", company="Ben Lead SA", product="White-label Legal AI"); 
 with A.app.app_context():
     bl = A.q1("select id from customers where company='Ben Lead SA'")["id"]; A.ex("update users set start_date=? where id=?", A.plus(-40), ben_id)
 coord.post(f"/customers/{bl}", action="approve")
@@ -277,10 +277,10 @@ cf = boss.get("/customers").get_data(as_text=True)
 check(keeps and 'id="stype"' in cf and re.search(r'data-role="seller">Anna<', cf) and re.search(r'data-role="specialist">Ben<', cf) and 'id="stype"' not in anna.get("/customers").get_data(as_text=True),
       "the chosen language stays when the user record is reset; staff pick the type of seller first, then the name")
 # only the products in the contract (Policy 3.3, R-85)
-r1 = anna.post("/customers", company="Not Mine GmbH", product="Counselina"); r2 = coord.post("/customers", company="Not Hers GmbH", product="Counselina", seller_id=str(anna_id))
+r1 = anna.post("/customers", company="Not Mine GmbH", product="White-label Legal AI"); r2 = coord.post("/customers", company="Not Hers GmbH", product="White-label Legal AI", seller_id=str(anna_id))
 with A.app.app_context(): nm = A.q1("select count(*) from customers where company in ('Not Mine GmbH','Not Hers GmbH')")[0]
 af = anna.get("/customers").get_data(as_text=True)
-check("not in the contract" in r1.get_data(as_text=True) and "not in the contract" in r2.get_data(as_text=True) and nm == 0 and "<option >Counselina</option>" not in af and "White-label AI</option>" in af,
+check("not in the contract" in r1.get_data(as_text=True) and "not in the contract" in r2.get_data(as_text=True) and nm == 0 and "<option >White-label Legal AI</option>" not in af and "White-label AI</option>" in af,
       "a seller registers customers only for the products in the contract, also when staff register for them; the form offers only those products")
 # login with a pasted password (R-84)
 pasted = U(); nope = U()
@@ -289,7 +289,7 @@ check(pasted.login(" Anna@Example.com ", "long-password-1 \n") and not nope.logi
 # search by product, in any spelling and in Persian (R-83)
 s1, s2, s3 = (anna.get("/search?q=" + x).get_data(as_text=True) for x in ("white label", "وایت لیبل", "WHITE-LABEL"))
 check(all('href="/product/white-label-ai"' in x and "Lead One Ltd" in x and "WL deck v2" in x for x in (s1, s2, s3)) and "Nothing found" not in s1
-      and 'href="/product/counselina"' not in anna.get("/search?q=counselina").get_data(as_text=True),
+      and 'href="/product/white-label-legal-ai"' not in anna.get("/search?q=counselina").get_data(as_text=True),
       "search finds a product, its customers and its files when the product is typed with a space, a hyphen or in Persian; only own products")
 # a contract signed before the site existed (R-80)
 r = coord.post("/product/white-label-ai", company="Old Partner FZE", market="Oman", contact="Mr Y", signed_on="2026-03-01")
@@ -358,13 +358,23 @@ check("Upload the signed Contract A first" in r.get_data(as_text=True) and du["r
       and dl2["owner_until"] == A.plus(90, dl["ts"]) and dana.get(f"/customers/{dl['id']}").status_code == 200,
       "after signing Contract A the person continues as a commission seller and keeps the customers, with ownership running on")
 with A.app.app_context():
-    for k in range(30): A.ex("insert into customers(ts,seller_id,company,norm,product,status,stage) values(?,?,?,?,'Counselina','approved','Introduced')", A.now(), dana_id, f"Bulk {k}", f"bulk{k}")
+    for k in range(30): A.ex("insert into customers(ts,seller_id,company,norm,product,status,stage) values(?,?,?,?,'White-label Legal AI','approved','Introduced')", A.now(), dana_id, f"Bulk {k}", f"bulk{k}")
 r = dana.post("/customers", company="One Too Many NV", product="White-label AI")
 coord.post(f"/people/{dana_id}", action="limit", max_idle="10"); 
 with A.app.app_context(): lim = A.q1("select max_idle from users where id=?", dana_id)[0]
 coord.post(f"/people/{dana_id}", action="limit", max_idle="40")
 check("registered customers without a meeting" in r.get_data(as_text=True) and lim is None and "Registered." in dana.post("/customers", company="One Too Many NV", product="White-label AI").get_data(as_text=True),
       "the coordinator may raise a person's limit of customers without a meeting, never lower it under 30")
+# product names set by the owner (R-88): old names in stored data are carried over
+with A.app.app_context():
+    A.ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,current) values('Old name file','Counselina','Other','Sales','en',0,'o.pdf','x',?,1)", A.now())
+    A.ex("update users set products='White-label AI,StickyCapture' where id=?", coord_id)
+A.init_db()
+with A.app.app_context(): moved = A.q1("select product from library where title='Old name file'")[0]; cp = A.q1("select products from users where id=?", coord_id)[0]
+bh = boss.get("/").get_data(as_text=True)
+check(moved == "White-label Legal AI" and cp == "White-label AI,OP Capture SDK" and all(x in bh for x in ("White-label Legal AI", "OP Inference", "Bokamo Social Media")) and not any(x in bh for x in ("Counselina", "StickyCapture", "Original Pictures<"))
+      and 'href="/product/white-label-legal-ai"' in boss.get("/search?q=counselina").get_data(as_text=True) and "?view=negotiation" not in boss.get("/product/bokamo-social-media").get_data(as_text=True),
+      "products carry the owner's names (White-label Legal AI, OP Inference, Bokamo Social Media); data under the old names moves over; Bokamo is information only")
 # archive and delete (R-86): management only; hidden everywhere, restorable; files, contracts and status pages can then be deleted for good
 with A.app.app_context(): fid = A.q1("select id from library where title='WL one-pager'")["id"]
 no = coord.post("/archive", kind="file", id=str(fid), action="archive").status_code

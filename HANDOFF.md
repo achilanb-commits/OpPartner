@@ -1,6 +1,6 @@
 # Handoff to the technical owner (Mahdi)
 
-Version v0.8.2, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
+Version v0.9.0, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
 
 ## What you are receiving
 A working first version of the OP Partner platform: the site that runs the commission sales network
@@ -16,7 +16,7 @@ Read these four files first, in this order:
 | File | What it tells you |
 | --- | --- |
 | `REQUIREMENTS.md` | Every decision of the owner, one line each, with an honest status and the evidence |
-| `test_flow.py` | 106 end-to-end checks. What is tested is here, and nothing else is claimed as tested |
+| `test_flow.py` | 107 end-to-end checks. What is tested is here, and nothing else is claimed as tested |
 | `README.md` | How to run it and which environment variables exist |
 | `CHANGELOG.md` | What changed in each version |
 
@@ -48,7 +48,7 @@ What is not production-grade, and is yours to decide:
 
 ## Bringing it up
 1. Clone the repository. `pip install -r requirements.txt`. Run `python test_flow.py`: it must end with
-   "ALL 106 CHECKS PASSED".
+   "ALL 107 CHECKS PASSED".
 2. Follow "Put it on a server" in `README.md`: HTTPS in front, `gunicorn`, the environment variables, the daily
    `flask --app app remind`.
 3. Create the first admin with `flask --app app create-admin`, then invite everyone else from the People pages.
