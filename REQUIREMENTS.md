@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.2.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.3.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -95,6 +95,9 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | R-77 | Introducer bonus: who introduced a seller is on record and visible; the 1% for 12 months is calculated (Policy 7.5, Schedule A) | PARTIAL | The introducer is stored at invitation and shown on the person's page (no check). Calculation is P2-02 |
 | R-78 | The contract draft of a product has its place on the product page, next to the price list and the sales deck, so sales people find it there. The real contract is not put on the test site; a placeholder holds the place until the real file replaces it on the production site (owner, 14 Dec 2026) | PARTIAL | v0.6.1. The place works (check "a contract draft added for sales shows on the product page..."); the test site shows a sample file "Sample: white-label contract draft". Missing: the real file, on the production site |
 | R-79 | The list "what we have and what is missing" (sales pack) belongs under "In negotiation" only. Under "Signed partners" it has no meaning and is not shown; that tab keeps only the files for partners (owner, 14 Dec 2026) | VERIFIED | v0.6.2. Check "the sales pack list (have / missing) shows under 'In negotiation' only..." |
+| R-80 | Under "Signed partners" there is a "+" to add a partner whose contract was signed before this site existed (four or five such contracts exist) (owner, 14 Dec 2026) | VERIFIED | v0.6.3. Management or the coordinator enters company, market, contact and signature date; the partner gets a status page, the white-label market becomes Sold, and no commission is calculated. Check "staff add a partner whose contract was signed before the site...". Open point for the owner: whether any of these old contracts should carry commission for a seller |
+| R-81 | The language must not jump back to English while working (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. Likely cause: each update of the test site resets its data, and the language was read from the user record. Now the language chosen in the browser comes first (check "the chosen language stays when the user record is reset..."). Not yet confirmed by the owner on his phone; if the jump was the phone keyboard and not the page, this does not fix it |
+| R-82 | When management or the coordinator registers a customer, the seller is chosen in two steps: first the type of seller (our sales staff, commission sellers, specialists), then the name (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. The two lists are on the form (same check); the filtering of names by type runs in the browser and has no automated check. A seller who is not in the system yet is added by invitation first |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -118,5 +121,5 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.6.2 (Phase 1, 79 lines)
-VERIFIED 57 · IMPLEMENTED_UNVERIFIED 6 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.6.3 (Phase 1, 82 lines)
+VERIFIED 58 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.

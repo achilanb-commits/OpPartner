@@ -388,6 +388,12 @@ _ROWS = [
 ("late","überfällig","متأخر","دیر شده","gecikti"),
 ("your part","Ihr Anteil","حصتك","سهم شما","payınız"),
 ("Files for partners","Dateien für Partner","ملفات للشركاء","فایل‌های شریک‌ها","Ortaklar için dosyalar"),
+("Add a signed partner","Unterschriebenen Partner hinzufügen","إضافة شريك موقّع","افزودن شریک قراردادبسته","İmzalı ortak ekle"),
+("For a contract that was signed before this site existed. It gets a status page. No commission is calculated on it.","Für einen Vertrag, der vor dieser Website unterschrieben wurde. Er erhält eine Statusseite. Es wird keine Provision darauf berechnet.","لعقد وُقّع قبل وجود هذا الموقع. يحصل على صفحة حالة. لا تُحسب عليه عمولة.","برای قراردادی که پیش از این سایت بسته شده است. صفحهٔ وضعیت می‌گیرد. کمیسیونی روی آن حساب نمی‌شود.","Bu siteden önce imzalanmış bir sözleşme için. Durum sayfası alır. Üzerinden komisyon hesaplanmaz."),
+("Contract signed on","Vertrag unterschrieben am","تاريخ توقيع العقد","تاریخ امضای قرارداد","Sözleşme imza tarihi"),
+("This company is already on record for this product.","Diese Firma ist für dieses Produkt bereits erfasst.","هذه الشركة مسجّلة بالفعل لهذا المنتج.","این شرکت برای این محصول از قبل ثبت شده است.","Bu şirket bu ürün için zaten kayıtlı."),
+("Type of seller","Art des Verkäufers","نوع البائع","نوع فروشنده","Satıcı türü"),
+("Name of the seller","Name des Verkäufers","اسم البائع","نام فروشنده","Satıcının adı"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:

@@ -160,7 +160,8 @@ def init_db():
             ex("insert into markets(country,status,note) values('Canada','Sold','Existing partner contract')")
 
 def lang():
-    l = (g.user["lang"] if getattr(g, "user", None) else session.get("lang")) or "en"
+    # the language chosen in this browser comes first, so it survives even when the test site resets its data (R-81)
+    l = session.get("lang") or (g.user["lang"] if getattr(g, "user", None) else None) or "en"
     return l if l in LANGS else "en"
 
 def t(s, **kw):
@@ -383,12 +384,32 @@ def product_card(name):
                 projects=len([r for r in visible_projects() if r["product"] == name]),
                 nfiles=len([r for r in q("select * from library where current=1 and product=?", name) if lib_visible(r)]))
 
-@app.route("/product/<slug>")
+@app.route("/product/<slug>", methods=["GET", "POST"])
 @need()
 def product(slug):
     """One product, two plain views (R-55): still in negotiation, and signed partners."""
     name = SLUGS.get(slug)
     if not name or name not in my_products(): abort(404)
+    if request.method == "POST":          # R-80: a contract signed before this site existed is entered straight as a signed partner
+        if not staff(): abort(403)
+        fm = request.form; company = fm.get("company", "").strip(); n = norm_company(company)
+        mk = fm.get("market", "").strip() if name == "White-label AI" else ""
+        if not n: flash(t("Company and product are required."))
+        elif q1("select 1 from customers where norm=? and product=? and status in ('pending','approved','company')", n, name):
+            flash(t("This company is already on record for this product."))
+        else:
+            day = fm.get("signed_on") or today()
+            cid = ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,status,stage,stage_ts,rate_one,rate_rec,"
+                     "rate_group,role,country,decided_by,decision_note) values(?,?,?,?,?,?,?,?,'company','Signed',?,0,0,'referrer','seller',?,?,?)",
+                     now(), g.user["id"], company, n, fm.get("contact", ""), name, mk, "Signed before the platform", day, fm.get("country", ""),
+                     g.user["id"], "Existing contract, signed on %s. No commission." % day)
+            if mk:
+                ex("insert into markets(country,status,customer_id,note) values(?,'Sold',?,'Existing partner contract') on conflict(country) do update set "
+                   "status='Sold',customer_id=excluded.customer_id,hold_until=null", mk, cid)
+            pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", company, cid, None, now(), name)
+            new_steps(pid); audit("existing signed partner added", f"{company} ({name})")
+            return redirect(url_for("project", i=pid))
+        return redirect(url_for("product", slug=slug, view="signed"))
     partner = g.user["role"] == "partner"
     view = "signed" if partner else request.args.get("view", "negotiation")
     if view not in ("negotiation", "signed"): view = "negotiation"
@@ -781,7 +802,8 @@ def customers():
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
     return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
-                           sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist')") if staff() else [])
+                           sellers=q("select id,name,role from users where active=1 and role in ('employee','seller','specialist') order by name") if staff() else [],
+                           SELLER_GROUPS=[x for x in GROUPS if x[0] in ("employee", "seller", "specialist")])
 
 def deal_rate(group, role, day):
     """Rate for a deal (Policy 7.3): own group's rate, or the referrer rate when the person only introduced, whichever is lower."""

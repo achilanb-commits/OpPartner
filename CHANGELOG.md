@@ -2,6 +2,13 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.3 (14 Dec 2026)
+- "Signed partners" has a "+ Add a signed partner" for contracts signed before the site existed: it creates the
+  partner's status page and marks the white-label market as sold; no commission is calculated (R-80).
+- The language chosen in the browser now comes first, so it no longer falls back to English when the test site
+  resets its data (R-81).
+- Registering a customer as staff: choose the type of seller first, then the name (R-82). 95 checks pass.
+
 ## v0.6.2 (14 Dec 2026)
 - Product page: the sales pack list (have / missing) shows under "In negotiation" only. "Signed partners" keeps
   only the files for partners (R-79, owner feedback). 93 checks pass.

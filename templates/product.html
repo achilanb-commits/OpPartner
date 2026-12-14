@@ -15,7 +15,11 @@
 {% for p in signed %}{% if p.project %}<a class="line col" href="{{url_for('project',i=p.project)}}"><span class="rowx"><b>{{p.name}}</b><span class="mut">{{p.who}} ›</span></span>
 <span class="bar"><i style="width:{{(100*p.done/p.total)|int if p.total else 0}}%"></i></span><span class="mut">{{p.done}} / {{p.total}} {{t('steps done')}}{% if p.now %} · {{t('Now')}}: {{t(p.now)}}{% endif %}</span></a>
 {% else %}<div class="line"><b>{{p.name}}</b><span class="mut">{{t('No status page yet')}}</span>{% if staff %}<form method="post" action="{{url_for('projects')}}">{{m.tok()}}<input type="hidden" name="customer_id" value="{{p.customer}}"><button class="small">{{t('Create status page')}}</button></form>{% endif %}</div>{% endif %}
-{% else %}<p class="mut">{{t('No signed partners yet.')}}</p>{% endfor %}</div>
+{% else %}<p class="mut">{{t('No signed partners yet.')}}</p>{% endfor %}
+{% if staff %}<details><summary class="btn small">+ {{t('Add a signed partner')}}</summary><form method="post">{{m.tok()}}<p class="mut">{{t('For a contract that was signed before this site existed. It gets a status page. No commission is calculated on it.')}}</p><div class="grid">
+<div><label>{{t('Company')}}</label><input name="company" required></div><div><label>{{t('Contact person')}}</label><input name="contact"></div>
+{% if card.name=='White-label AI' %}<div><label>{{t('Market: country (white-label only)')}}</label><input name="market"></div>{% endif %}
+<div><label>{{t('Country of the customer')}}</label><input name="country"></div><div><label>{{t('Contract signed on')}}</label><input type="date" name="signed_on"></div></div><button>{{t('Save')}}</button></form></details>{% endif %}</div>
 {% if markets %}<div class="card"><h2>{{t('Markets')}}</h2>{% for r in markets %}{% if r.project %}<a class="line" href="{{url_for('project',i=r.project)}}"><b>{{r.country}}</b><span class="mut">{{r.hold_until or r.note or ''}} ›</span>{{m.st(r.status)}}</a>
 {% else %}<div class="line"><b>{{r.country}}</b><span class="mut">{{r.hold_until or r.note or ''}}</span>{{m.st(r.status)}}</div>{% endif %}{% endfor %}
 <p class="mut">{{t('White-label AI: one partner per market. Countries not listed are open.')}}</p>

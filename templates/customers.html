@@ -9,7 +9,10 @@
 <div><label>{{t('How did the contact come about?')}}</label><input name="source"></div>
 <div><label>{{t('Date of first contact')}}</label><input type="date" name="first_contact"></div>
 {% if can_refer %}<div><label>{{t('My role in this deal')}}</label><select name="role"><option value="seller">{{t('I do the sales work')}}</option><option value="referrer">{{t('I only make the introduction')}}</option></select></div>{% endif %}
-{% if staff %}<div><label>{{t('Seller')}}</label><select name="seller_id">{% for s in sellers %}<option value="{{s.id}}">{{s.name}}</option>{% endfor %}</select></div>{% endif %}</div>
+{% if staff %}<div><label>{{t('Type of seller')}}</label><select id="stype" onchange="pickSeller()">{% for role,label in SELLER_GROUPS %}<option value="{{role}}">{{t(label)}}</option>{% endfor %}</select></div>
+<div><label>{{t('Name of the seller')}}</label><select name="seller_id" id="sname" required>{% for s in sellers %}<option value="{{s.id}}" data-role="{{s.role}}">{{s.name}}</option>{% endfor %}</select>
+<span class="mut" id="snone" hidden>{{t('No one in this group yet.')}}</span></div>
+<script>function pickSeller(){var r=document.getElementById('stype').value,s=document.getElementById('sname'),n=0;for(var i=0;i<s.options.length;i++){var o=s.options[i],ok=o.getAttribute('data-role')==r;o.hidden=!ok;o.disabled=!ok;if(ok&&!n++)s.selectedIndex=i}if(!n)s.selectedIndex=-1;document.getElementById('snone').hidden=n>0}pickSeller()</script>{% endif %}</div>
 <button>{{t('Register')}}</button><p class="mut">{{t('The time of registration is set by the system and cannot be changed.')}}</p></form></details>
 <div class="card scroll"><table><tr><th>{{t('Company')}}</th><th>{{t('Product')}}</th><th>{{t('Stage')}}</th><th>{{t('Status')}}</th><th>{{t('Owned until')}}</th><th>{{t('Next follow-up')}}</th>{% if staff %}<th>{{t('Seller')}}</th>{% endif %}</tr>
 {% for c in rows %}<tr><td><a href="{{url_for('customer',i=c.id)}}">{{c.company}}</a></td><td>{{c.product}}{% if c.market %}<br><span class="mut">{{c.market}}</span>{% endif %}</td><td>{{t(c.stage)}}</td><td>{{m.st(c.status)}}</td><td>{{c.owner_until or '-'}}</td><td>{{c.next_followup or '-'}}</td>{% if staff %}<td>{{c.seller}}</td>{% endif %}</tr>
