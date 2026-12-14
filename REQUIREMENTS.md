@@ -64,7 +64,7 @@ was written. Requirements that live only there are not in this list yet.
 | R-52 | Second way to find things: by who it concerns. The Menu gets entries per group (six groups, one per role, owner confirmed 14 Dec: management, coordinator, salaried sales staff, commission sellers, specialists, partners. Partners are the paying customers who signed with us. "Specialists" is the proposed short name for young specialists with advance), each leading to everything for that group, instead of today's flat list of pages (Customers, Reports, Projects, Payments, Markets, Rates, Contracts, People, Log) | NOT_IMPLEMENTED | Owner, 14 Dec, while trying v0.2.0. Home is already organised by product (R-49); the menu is not organised by group. Collected for the next batch; owner is still listing points |
 | R-53 | The Library entry in the menu: owner unsure it should be called "Library"; keep it for now | OPEN_DECISION | Owner, 14 Dec |
 | R-54 | In every product, the Partners view shows two lists: active partners (companies that signed, with their market and status) and potential partners or leads (still being talked to or in negotiation), like "Prospective / Active" on opdata.cc | NOT_IMPLEMENTED | Owner, 14 Dec. Today the Partners view shows projects and the white-label market list only; leads appear only as customers in the Sales view |
-| R-55 | The Sales view of a product page is confusing to the owner | OPEN_DECISION | Owner, 14 Dec; he is looking at it in Persian first and will say what to change |
+| R-55 | Product page: replace the "Sales" and "Partners" tabs with two plain ones: "In negotiation" (everyone still on the way, from introduction to contract talks) and "Signed" (partners who signed a contract with us, with their projects and markets) | NOT_IMPLEMENTED | Owner decided 14 Dec ("one for partners we signed with, one for in negotiation"). Replaces the tab layout of v0.2.0; build together with R-54, which it settles |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -89,4 +89,4 @@ was written. Requirements that live only there are not in this list yet.
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
 ## Counts at v0.2.0 (Phase 1, 55 lines)
-VERIFIED 32 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 6 · NOT_IMPLEMENTED 5 · BLOCKED 1 · OPEN_DECISION 3. Recount when lines change.
+VERIFIED 32 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 6 · NOT_IMPLEMENTED 6 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
