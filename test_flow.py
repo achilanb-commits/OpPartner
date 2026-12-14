@@ -160,8 +160,15 @@ b_all, b_par, b_vid, b_pdf = D(boss), D(boss, "&aud=Partners"), D(boss, "&fmt=Vi
 check("WL partner guide" in b_all and "WL deck v2" in b_all and "WL partner guide" in b_par and "WL deck v2" not in b_par and "WL partner guide" in b_vid and "WL deck v2" not in b_vid and "WL deck v2" in b_pdf and "WL partner guide" not in b_pdf,
       "OP Data tab: every file of the product, filtered by audience (sales, partners, end users) and by format")
 b_ppt, b_wx = D(boss, "&fmt=PowerPoint"), D(boss, "&fmt=Word+and+Excel")
-check(">OP Data<" in b_all and "WL slides" in b_ppt and "WL price sheet" not in b_ppt and "WL price sheet" in b_wx and "WL slides" not in b_wx and all(f in b_all for f in ("fmt=PDF", "fmt=PowerPoint", "fmt=Video", "fmt=Word")),
-      "the tab is called 'OP Data' and its format groups are PDF, PowerPoint, Video, Word and Excel, and other files")
+boss.post("/library/new", title="WL demo film", product="White-label AI", category="Video", audience="Sales", language="en", link="https://videos.example.com/watch?v=abc")
+bad = boss.post("/library/new", title="Bad link", product="White-label AI", category="Video", audience="Sales", language="en", link="javascript:alert(1)").get_data(as_text=True)
+with A.app.app_context(): vl = A.q1("select id from library where title='WL demo film'")["id"]; nbad = A.q1("select count(*) from library where title='Bad link'")[0]
+go = anna.c.get(f"/library/{vl}")
+check("WL demo film" in D(boss, "&fmt=Video+link") and "WL partner guide" not in D(boss, "&fmt=Video+link") and "WL demo film" not in D(boss, "&fmt=Video") and go.status_code == 302 and go.headers["Location"] == "https://videos.example.com/watch?v=abc"
+      and "must start with https://" in bad and nbad == 0 and part.c.get(f"/library/{vl}").status_code == 404 and 'class="yes">✓ Video' in D(anna),
+      "a video can be added as a link: it has its own group 'Video link', opens the link for those allowed to see it, and only https links are accepted")
+check(">OP Data<" in b_all and "WL slides" in b_ppt and "WL price sheet" not in b_ppt and "WL price sheet" in b_wx and "WL slides" not in b_wx and all(f in D(part) for f in ('fmt=PDF"', 'fmt=PowerPoint"', 'fmt=Video"', 'fmt=Video%20link"', 'fmt=Word%20and%20Excel"', 'fmt=Other%20files"')),
+      "the tab is called 'OP Data' and always shows its six groups: PDF, PowerPoint, Video, Video link, Word and Excel, Other files")
 check("WL partner guide" not in D(anna) and "aud=Partners" not in D(anna) and "WL partner guide" in D(part) and "WL deck v2" not in D(part) and "?view=docs" in part.get("/product/white-label-ai").get_data(as_text=True),
       "a seller sees no partner files and a partner no sales files in the OP Data tab")
 anna.c.get("/lang/fa"); fa_page = D(anna); anna.c.get("/lang/en")

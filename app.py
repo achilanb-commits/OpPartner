@@ -154,7 +154,7 @@ def init_db():
         for col in ("checks", "notice_start", "last_day", "max_idle"): add_col("users", col)
         add_col("markets", "extended")
         for tb in ("library", "customers", "projects", "documents", "payments"): add_col(tb, "archived")   # v0.7.0
-        add_col("customers", "prev_status")
+        add_col("customers", "prev_status"); add_col("library", "link")
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -379,12 +379,13 @@ def my_products():
     if g.user["role"] == "partner": mine = {r["product"] for r in visible_projects() if r["product"]}
     return [p for p in PRODUCTS if p in mine]
 
-FORMATS = ["PDF", "PowerPoint", "Video", "Word and Excel", "Other files"]       # groups of the "OP Data" tab, as the owner named them
+FORMATS = ["PDF", "PowerPoint", "Video", "Video link", "Word and Excel", "Other files"]       # groups of the "OP Data" tab, as the owner named them
 _EXT = {"pdf": "PDF"}
 _EXT.update({e: "PowerPoint" for e in ("ppt", "pptx", "pps", "ppsx", "key", "odp")})
 _EXT.update({e: "Video" for e in ("mp4", "mov", "webm", "m4v", "avi", "mkv")})
 _EXT.update({e: "Word and Excel" for e in ("doc", "docx", "rtf", "odt", "pages", "xls", "xlsx", "csv", "ods", "numbers")})
 def file_format(filename): return _EXT.get((filename or "").rsplit(".", 1)[-1].lower(), "Other files")
+def item_format(r): return "Video link" if r["link"] else file_format(r["filename"])      # an item is a file, or a link to a video
 
 def product_customers(name):
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.product=?"
@@ -433,8 +434,8 @@ def product(slug):
     files = [r for r in q("select * from library where current=1 and product=? order by category,ts desc", name) if lib_visible(r)]
     auds = [a for a in AUDIENCES if staff() or any(r["audience"] == a for r in files)]
     aud = request.args.get("aud", ""); fmt = request.args.get("fmt", "")
-    fmts = [f for f in FORMATS if any(file_format(r["filename"]) == f for r in files)]
-    lib = [dict(r, fmt=file_format(r["filename"])) for r in files if (aud not in auds or r["audience"] == aud)]
+    fmts = FORMATS
+    lib = [dict(r, fmt=item_format(r)) for r in files if (aud not in auds or r["audience"] == aud)]
     lib = [r for r in lib if fmt not in fmts or r["fmt"] == fmt]
     custs = [c for c in product_customers(name) if c["status"] in ("pending", "approved", "company")]
     projs = {r["customer_id"]: r for r in visible_projects() if r["product"] == name and r["customer_id"]}
@@ -607,15 +608,17 @@ def library():
 @need("admin", "coordinator")
 def library_new():
     fm = request.form; fs = request.files.get("file")
-    if not fs or not fs.filename or not fm.get("title"): flash(t("Title and file are required.")); return redirect(url_for("library"))
+    link = fm.get("link", "").strip(); has_file = bool(fs and fs.filename)
+    if not fm.get("title") or has_file == bool(link): flash(t("Give a title and either a file or a video link, not both.")); return redirect(url_for("library"))
+    if link and not re.match(r"https://[\w.-]+\.[a-z]{2,}(/\S*)?$", link, re.I): flash(t("The link must start with https://")); return redirect(url_for("library"))
     if fm.get("category") == "Price list" and not admin(): abort(403)
-    name, stored = save_file(fs)
+    name, stored = save_file(fs) if has_file else (None, None)
     rep = fm.get("replaces") or None
     if rep: ex("update library set current=0 where id=?", rep)
-    ex("insert into library(title,product,category,audience,language,internal,filename,stored,replaces,ts,uploaded_by,customer_ready)"
-       " values(?,?,?,?,?,?,?,?,?,?,?,?)", fm["title"], fm["product"], fm["category"], fm["audience"], fm["language"],
+    ex("insert into library(title,product,category,audience,language,internal,filename,stored,replaces,ts,uploaded_by,customer_ready,link)"
+       " values(?,?,?,?,?,?,?,?,?,?,?,?,?)", fm["title"], fm["product"], fm["category"], fm["audience"], fm["language"],
        1 if fm.get("internal") else 0, name, stored, rep, now(), g.user["id"],
-       "1" if fm.get("customer_ready") and not fm.get("internal") else None)
+       "1" if fm.get("customer_ready") and not fm.get("internal") else None, link or None)
     audit("library upload", fm["title"]); flash(t("Saved.")); return redirect(url_for("library"))
 
 @app.route("/library/<int:i>")
@@ -623,6 +626,7 @@ def library_new():
 def library_get(i):
     r = q1("select * from library where id=?", i)
     if not r or not lib_visible(r): abort(404)
+    if r["link"]: return redirect(r["link"])
     return send_from_directory(UP, r["stored"], download_name=r["filename"], as_attachment=False)
 
 # ---------- rates ----------

@@ -16,4 +16,5 @@
 <div><label>{{t('Replaces (older version)')}}</label><select name="replaces"><option value="">-</option>{% for r in rows %}<option value="{{r.id}}">{{r.title}} ({{r.language|upper}})</option>{% endfor %}</select></div></div>
 <label><input type="checkbox" name="internal" value="1">{{t('Internal: management and coordinator only')}}</label>
 <label><input type="checkbox" name="customer_ready" value="1">{{t('Customer-ready: may be given to customers')}}</label>
-<label>{{t('File')}}</label><input type="file" name="file" required><button>{{t('Save')}}</button></form></details>{% endif %}{% endblock %}
+<label>{{t('File')}}</label><input type="file" name="file">
+<label>{{t('or a link to a video (https://...)')}}</label><input type="url" name="link" placeholder="https://" autocapitalize="none" autocorrect="off"><button>{{t('Save')}}</button></form></details>{% endif %}{% endblock %}

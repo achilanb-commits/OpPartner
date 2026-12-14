@@ -419,6 +419,10 @@ _ROWS = [
 ("PowerPoint","PowerPoint","باوربوينت","پاورپوینت","PowerPoint"),
 ("Word and Excel","Word und Excel","وورد وإكسل","ورد و اکسل","Word ve Excel"),
 ("Other files","Andere Dateien","ملفات أخرى","فایل‌های دیگر","Diğer dosyalar"),
+("Video link","Video-Link","رابط فيديو","لینک ویدیو","Video bağlantısı"),
+("or a link to a video (https://...)","oder ein Link zu einem Video (https://...)","أو رابط إلى فيديو (https://...)","یا لینک یک ویدیو (https://...)","veya bir video bağlantısı (https://...)"),
+("Give a title and either a file or a video link, not both.","Bitte Titel und entweder eine Datei oder einen Video-Link angeben, nicht beides.","أدخل عنواناً وملفاً أو رابط فيديو، لا كليهما.","عنوان بدهید و یا فایل یا لینک ویدیو، نه هر دو.","Bir başlık ve ya dosya ya da video bağlantısı verin, ikisini birden değil."),
+("The link must start with https://","Der Link muss mit https:// beginnen","يجب أن يبدأ الرابط بـ https://","لینک باید با https:// شروع شود","Bağlantı https:// ile başlamalı"),
 ]
 T = {l: {} for l in ("de", "ar", "fa", "tr")}
 for row in _ROWS:

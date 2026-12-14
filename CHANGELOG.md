@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.8.2 (14 Dec 2026)
+- A library item can be a link to a video instead of a file (https only). OP Data has a sixth group, "Video link",
+  and always shows all six groups (R-87). 106 checks pass.
+
 ## v0.8.1 (14 Dec 2026)
 - The new tab is called "OP Data". Its format groups are PDF, PowerPoint, Video, Word and Excel, Other files
   (owner's wording, R-87). 105 checks pass.
