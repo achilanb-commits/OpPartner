@@ -240,6 +240,10 @@ with A.app.app_context():
 coord.post("/payments", action="refund", payment_id="1")
 ap = anna.get("/payments").get_data(as_text=True)
 check("reversed" in ap and "7494.00" not in ap and anna.post("/payments", action="refund", payment_id="1").status_code == 403, "a refunded payment reverses its commission; only staff can mark it")
+# contract draft on the product page (R-78)
+boss.post("/library/new", title="WL contract draft", product="White-label AI", category="Contract draft", audience="Sales", language="en", _files={"file": (io.BytesIO(b"x"), "d.pdf")})
+check("WL contract draft" in anna.get("/product/white-label-ai").get_data(as_text=True) and "WL contract draft" not in part.get("/product/white-label-ai").get_data(as_text=True),
+      "a contract draft added for sales shows on the product page next to the price list and the sales deck, for sales people only")
 # shared deal (Policy 5.12)
 r = coord.post("/customers/3", action="share", partner_id=str(ben_id), share="60")
 check("where the written agreement is" in r.get_data(as_text=True) and ben.get("/customers/3").status_code == 404, "a shared deal is not recorded without the written agreement")

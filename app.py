@@ -1142,7 +1142,8 @@ def seed_demo():
                 ("Sample: partner introduction", "White-label AI", "Introduction", "Partners"),
                 ("Sample: partner agreement draft", "White-label AI", "Contract draft", "Partners"),
                 ("Sample: Counselina introduction", "Counselina", "Introduction", "Sales"),
-                ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales")):
+                ("Sample: OP Capture industry deck", "OP Capture SDK", "Sales presentation", "Sales"),
+                ("Sample: white-label contract draft", "White-label AI", "Contract draft", "Sales")):     # placeholder; the real draft goes on the production site
             stored = secrets.token_hex(8) + "_sample.txt"
             with open(os.path.join(UP, stored), "w") as f: f.write("Sample file for the test site. It stands in for: " + title[8:] + "\n")
             ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,uploaded_by) "

@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.1 (14 Dec 2026)
+- The white-label page on the test site now has a placeholder "Sample: white-label contract draft" (R-78).
+  The real contract stays off the test site and replaces the placeholder on the production site. 92 checks pass.
+
 ## v0.6.0 (14 Dec 2026)
 The six gaps left open by the check against the Policy:
 - Shared deals: the coordinator records the second person and the split; each sees their own part of the commission (R-67).
