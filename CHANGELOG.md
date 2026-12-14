@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.4 (14 Dec 2026)
+- `HANDOFF.md`: note for the technical owner on what this is, what production still needs, and how to bring it up.
+  No change to the site itself.
+
 ## v0.6.3 (14 Dec 2026)
 - "Signed partners" has a "+ Add a signed partner" for contracts signed before the site existed: it creates the
   partner's status page and marks the white-label market as sold; no commission is calculated (R-80).

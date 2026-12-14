@@ -1,5 +1,7 @@
 # OP Partner platform: Phase 1
 
+New here? Read `HANDOFF.md` first.
+
 Working name `oppartner.cc` (or `opsales.cc`). A separate site; opdata.cc is not touched.
 Built to PRD v1 of 14 Dec 2026. Python 3.10+, Flask, SQLite. No build step.
 
@@ -11,7 +13,7 @@ Built to PRD v1 of 14 Dec 2026. Python 3.10+, Flask, SQLite. No build step.
     ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='at-least-10-chars' flask --app app create-admin
     flask --app app run
 
-`python test_flow.py` runs 34 end-to-end checks in a temporary folder.
+`python test_flow.py` runs the end-to-end checks (95 at v0.6.4) in a temporary folder.
 
 ## Put it on a server
 
