@@ -25,7 +25,7 @@ The business rules come from the Sales Network Policy (SN-01). The owner has the
 ## What it is, and what it is not
 It is a **working prototype with real server-side logic**, not a production system.
 
-What is real: 16 database tables; 32 server routes; login with password plus a 6-digit code; six roles with access
+What is real: 15 database tables; 31 server routes; login with password plus a 6-digit code; six roles with access
 checks on the server; the Register rules (90-day ownership, 30-day extensions, 60-day market hold, rate lock,
 duplicate check that never names the owner); advances; disputes; shared deals; the commission window.
 `python test_flow.py` proves these on a fresh database.
