@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Rates')}}</h1>
+<div class="card scroll"><table><tr><th>{{t('Group')}}</th><th>{{t('One-time')}}</th><th>{{t('Recurring (24 months)')}}</th><th>{{t('In force since')}}</th></tr>
+{% for grp in RATE_GROUPS %}{% set r=cur[grp] %}<tr><td>{{t(grp)}}</td><td>{{r.one_time}}%</td><td>{{r.recurring}}%</td><td>{{r.effective}}</td></tr>{% endfor %}</table>
+<p class="mut">{{t('Each customer keeps the rate of its registration day. Total per deal never exceeds 17% one-time and 9% recurring.')}}</p></div>
+<div class="card scroll"><h2>{{t('Change history')}}</h2><table><tr><th>{{t('Date')}}</th><th>{{t('Group')}}</th><th>{{t('One-time')}}</th><th>{{t('Recurring (24 months)')}}</th><th>{{t('In force since')}}</th><th>{{t('By')}}</th><th>{{t('Note')}}</th></tr>
+{% for r in hist %}<tr><td>{{r.ts[:10]}}</td><td>{{t(r.rate_group)}}</td><td>{{r.one_time}}%</td><td>{{r.recurring}}%</td><td>{{r.effective}}</td><td>{{r.who or '-'}}</td><td>{{r.note}}</td></tr>{% endfor %}</table></div>
+{% if admin %}<details class="card"><summary>{{t('Change a rate')}}</summary><form method="post">{{m.tok()}}<div class="grid">
+<div><label>{{t('Group')}}</label><select name="rate_group">{% for grp in RATE_GROUPS %}<option value="{{grp}}">{{t(grp)}}</option>{% endfor %}</select></div>
+<div><label>{{t('One-time')}} %</label><input name="one_time" type="number" step="0.1" min="0" max="17" required></div>
+<div><label>{{t('Recurring (24 months)')}} %</label><input name="recurring" type="number" step="0.1" min="0" max="9" required></div>
+<div><label>{{t('In force since')}}</label><input name="effective" type="date" value="{{today}}"></div></div>
+<label>{{t('Note')}}</label><input name="note"><button>{{t('Save')}}</button></form></details>{% endif %}{% endblock %}

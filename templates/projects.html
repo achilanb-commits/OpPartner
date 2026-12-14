@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Projects')}}</h1>
+<div class="card">{% for p in rows %}<div><a href="{{url_for('project',i=p.id)}}">{{p.name}}</a> <span class="mut">{{p.company or ''}} {{p.partner or ''}}</span></div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
+{% if staff %}<details class="card"><summary>{{t('New project')}}</summary><form method="post">{{m.tok()}}<div class="grid"><div><label>{{t('Name')}}</label><input name="name" required></div>
+<div><label>{{t('Customer')}} ({{t('Signed')}})</label><select name="customer_id"><option value="">-</option>{% for c in custs %}<option value="{{c.id}}">{{c.company}}</option>{% endfor %}</select></div>
+<div><label>{{t('Partner')}}</label><select name="partner_id"><option value="">-</option>{% for c in partners %}<option value="{{c.id}}">{{c.name}}</option>{% endfor %}</select></div></div><button>{{t('Save')}}</button></form></details>{% endif %}{% endblock %}

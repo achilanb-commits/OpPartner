@@ -1,0 +1,135 @@
+"""End-to-end check of the main Phase 1 flows. Run:  python test_flow.py"""
+import os, re, io, tempfile, sys
+d = tempfile.mkdtemp(); os.environ.update(DATA_DIR=d, DEV_SHOW_CODE="1", COOKIE_SECURE="0", SECRET_KEY="test",
+    ADMIN_EMAIL="boss@example.com", ADMIN_PASSWORD="correct-horse-1", ADMIN_NAME="Boss")
+import app as A
+A.app.config["TESTING"] = True
+A.app.test_cli_runner().invoke(A.create_admin)
+ok = 0
+def check(cond, what):
+    global ok
+    if not cond: print("FAIL:", what); sys.exit(1)
+    ok += 1; print("ok  ", what)
+
+class U:
+    def __init__(s): s.c = A.app.test_client()
+    def tok(s):
+        s.c.get("/login")
+        with s.c.session_transaction() as x: return x.get("csrf") or s._mk()
+    def _mk(s):
+        with s.c.session_transaction() as x: x["csrf"] = "t"; return "t"
+    def post(s, url, **data):
+        files = data.pop("_files", None)
+        data["csrf"] = s.tok()
+        if files: data.update(files)
+        return s.c.post(url, data=data, follow_redirects=True, content_type="multipart/form-data" if files else None)
+    def login(s, email, pw):
+        r = s.post("/login", email=email, password=pw)
+        m = re.search(r"DEV code: (\d{6})", r.get_data(as_text=True))
+        if not m: return False
+        r = s.post("/verify", code=m.group(1)); return r.status_code == 200 and "Sign in" not in r.get_data(as_text=True)
+    def get(s, url): return s.c.get(url, follow_redirects=True)
+
+boss = U(); check(not boss.login("boss@example.com", "wrong-password"), "wrong password is refused")
+check(boss.login("boss@example.com", "correct-horse-1"), "admin signs in with password and emailed code")
+check(boss.c.post("/rates", data={"rate_group": "seller"}).status_code == 400, "form without security token is refused")
+
+def invite(email, role, grp, products):
+    r = boss.post("/people", email=email, name=email.split("@")[0], role=role, rate_group=grp, contract_type="A", lang="en", products=products)
+    return re.search(r"/join/([\w\-]+)", r.get_data(as_text=True)).group(1)
+def onboard(email, role, grp, products=("White-label AI",)):
+    tk = invite(email, role, grp, list(products)); u = U()
+    r = u.post("/join/" + tk, name=email.split("@")[0].title(), address="Street 1", country="Germany", bank="DE00 0000", tax="1",
+               password="long-password-1", declare="1", consent="1")
+    assert "Thank you" in r.get_data(as_text=True)
+    assert not u.login(email, "long-password-1")           # no access before signature
+    uid = A.app.test_client() and None
+    with A.app.app_context(): uid = A.q1("select id from users where email=?", email)["id"]
+    boss.post(f"/people/{uid}", action="approve")
+    r = boss.post(f"/people/{uid}", action="activate")
+    assert "Upload the signed contract first" in r.get_data(as_text=True)
+    boss.post("/documents", owner_id=str(uid), kind="Signed contract", title="Contract", _files={"file": (io.BytesIO(b"pdf"), "c.pdf")})
+    boss.post(f"/people/{uid}", action="activate")
+    assert u.login(email, "long-password-1"), "login after activation"
+    return u, uid
+
+anna, anna_id = onboard("anna@example.com", "seller", "seller"); check(True, "seller: invite, details, approval, signed contract, access")
+ben, ben_id = onboard("ben@example.com", "specialist", "seller")
+coord, coord_id = onboard("mousa@example.com", "coordinator", "")
+part, part_id = onboard("farhad@example.com", "partner", "")
+check(True, "specialist, coordinator and partner onboarded")
+
+r = anna.post("/customers", company="Example GmbH", contact="Mr X", product="White-label AI", market="Austria", source="fair")
+check("Registered." in r.get_data(as_text=True), "seller registers a customer")
+r = ben.post("/customers", company="EXAMPLE gmbh.", product="White-label AI", market="Austria")
+txt = r.get_data(as_text=True)
+check("Already registered" in txt and "Anna" not in txt, "duplicate is refused without naming the owner")
+check(ben.get("/customers/1").status_code == 404, "another seller cannot open the customer")
+check(part.get("/customers").status_code == 403, "partner has no access to the Register")
+check(anna.get("/people").status_code == 403 and anna.get("/log").status_code == 403, "seller cannot see people or the log")
+check(coord.post("/rates", rate_group="seller", one_time="10", recurring="5").status_code == 403, "coordinator cannot change rates")
+
+coord.post("/customers/1", action="approve")
+with A.app.app_context(): c = A.q1("select * from customers where id=1")
+check(c["status"] == "approved" and c["owner_until"] == A.plus(90, c["ts"]) and c["rate_one"] == 15, "approval starts 90 days, rate locked at 15%")
+boss.post("/rates", rate_group="seller", one_time="12", recurring="6", effective=A.today(), note="test")
+anna.post("/customers", company="Second AG", product="Counselina")
+with A.app.app_context():
+    a, b = A.q1("select rate_one from customers where id=1")[0], A.q1("select rate_one from customers where id=2")[0]
+check(a == 15 and b == 12, "rate change applies to new customers only")
+r = coord.post("/customers/1", action="extend")
+check("only possible during contract negotiation" in r.get_data(as_text=True), "extension refused before negotiation")
+anna.post("/customers/1", action="stage", stage="Contract negotiation")
+with A.app.app_context(): m = A.q1("select * from markets where country='Austria'")
+check(m["status"] == "In negotiation" and m["hold_until"] == A.plus(60), "negotiation holds the market for 60 days")
+coord.post("/customers/1", action="extend")
+with A.app.app_context(): check(A.q1("select extensions from customers where id=1")[0] == 1, "30-day extension during negotiation")
+anna.post("/reports", customer_id="1", kind="Meeting", result="Good meeting", next_step="Send draft", next_date=A.today())
+check("Example GmbH" in anna.get("/").get_data(as_text=True), "follow-up reminder shows on the seller's home page")
+anna.post("/customers/1", action="stage", stage="Signed")
+with A.app.app_context(): check(A.q1("select status from markets where country='Austria'")[0] == "Sold", "signature marks the market as sold")
+
+coord.post("/payments", customer_id="1", amount="49960", currency="USD", date=A.today(), kind="One-time")
+t1 = anna.get("/payments").get_data(as_text=True)
+check("49960.00" in t1 and "7494.00" in t1, "seller sees payment and commission at the locked rate (15% = 7,494)")
+check("49960" not in ben.get("/payments").get_data(as_text=True), "another seller does not see it")
+
+r = coord.post("/projects", name="Austria white-label", customer_id="1", partner_id=str(part_id))
+with A.app.app_context(): sid = A.q1("select id from steps where project_id=1 and idx=5")["id"]
+coord.post("/projects/1", step_id=str(sid), status="In progress", date=A.today(), note="Waiting for Apple review")
+check("Waiting for Apple review" in part.get("/projects/1").get_data(as_text=True), "partner sees the daily status of his project")
+check("Waiting for Apple review" in anna.get("/projects/1").get_data(as_text=True), "the seller of the deal sees it too")
+check(ben.get("/projects/1").status_code == 404, "an unrelated seller does not")
+check(part.post("/projects/1", step_id=str(sid), status="Done").status_code == 403, "partner cannot edit the status")
+
+boss.post("/library/new", title="WL deck", product="White-label AI", category="Sales presentation", audience="Sales", language="en",
+          _files={"file": (io.BytesIO(b"x"), "deck.pdf")})
+boss.post("/library/new", title="Secret plan", product="White-label AI", category="Other", audience="Sales", language="en", internal="1",
+          _files={"file": (io.BytesIO(b"x"), "s.pdf")})
+boss.post("/library/new", title="Counselina deck", product="Counselina", category="Sales presentation", audience="Sales", language="en",
+          _files={"file": (io.BytesIO(b"x"), "c.pdf")})
+lib = anna.get("/library").get_data(as_text=True)
+check("WL deck" in lib and "Secret plan" not in lib and "Counselina deck" not in lib, "library: only own products, no internal items")
+check(anna.get("/library/2").status_code == 404, "internal file cannot be opened by direct link")
+boss.post("/library/new", title="WL deck v2", product="White-label AI", category="Sales presentation", audience="Sales", language="en", replaces="1",
+          _files={"file": (io.BytesIO(b"y"), "deck2.pdf")})
+lib = anna.get("/library").get_data(as_text=True)
+check("WL deck v2" in lib and ">WL deck<" not in lib, "only the newest version is shown")
+check(anna.get("/documents/1").status_code == 200 and ben.get("/documents/1").status_code == 404, "contracts: own only")
+
+with A.app.app_context():
+    A.ex("update customers set owner_until=?, stage='Introduced' where id=2", A.plus(-1)); A.ex("update customers set status='approved' where id=2")
+    A.ex("delete from meta"); 
+anna.get("/")
+with A.app.app_context(): check(A.q1("select status from customers where id=2")[0] == "released", "ownership is released automatically after it ends")
+r = anna.post("/customers", company="Second AG", product="Counselina")
+check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
+
+fa = anna.c.get("/lang/fa", follow_redirects=True).get_data(as_text=True)
+check('dir="rtl"' in fa and "مشتری‌ها" in fa, "Persian interface, right-to-left")
+z = boss.get("/export"); check(z.status_code == 200 and z.data[:2] == b"PK" and b"correct-horse" not in z.data, "export works, without passwords")
+boss.post(f"/people/{anna_id}", action="end", end=A.today())
+check("Sign in" in anna.get("/customers").get_data(as_text=True), "access is closed when a seller leaves")
+with A.app.app_context(): n = A.q1("select count(*) from audit")[0]
+check(n > 15, f"sensitive actions are logged ({n} entries)")
+print(f"\nALL {ok} CHECKS PASSED")

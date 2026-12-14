@@ -1,0 +1,7 @@
+<!doctype html><html lang="{{lang}}" dir="{{'rtl' if rtl else 'ltr'}}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{SITE}}</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="{{url_for('static',filename='manifest.json')}}">
+<link rel="stylesheet" href="{{url_for('static',filename='app.css')}}"></head><body>
+{% if user %}<header><a class="brand" href="{{url_for('home')}}">{{SITE}}</a>
+<nav>{% for ep,label in nav %}<a href="{{url_for(ep)}}" class="{{'on' if request.endpoint==ep}}">{{t(label)}}</a>{% endfor %}</nav></header>{% endif %}
+<main>{% for m in get_flashed_messages() %}<div class="flash">{{m}}</div>{% endfor %}{% block body %}{% endblock %}</main></body></html>

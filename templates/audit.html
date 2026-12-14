@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block body %}<h1>{{t('Log')}}</h1><div class="card scroll"><table><tr><th>{{t('Date')}}</th><th>{{t('By')}}</th><th>{{t('Action')}}</th><th></th></tr>
+{% for r in rows %}<tr><td>{{r.ts|replace('T',' ')}}</td><td>{{r.who or '-'}}</td><td>{{r.action}}</td><td>{{r.detail}}</td></tr>{% endfor %}</table></div>{% endblock %}

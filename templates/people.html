@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('People')}}</h1>
+<div class="card scroll"><table><tr><th>{{t('Name')}}</th><th>{{t('Role')}}</th><th>{{t('Products')}}</th><th>{{t('Status')}}</th></tr>
+{% for p in rows %}<tr><td><a href="{{url_for('person',i=p.id)}}">{{p.name or p.email}}</a><br><span class="mut">{{p.email}}</span></td><td>{{t(ROLE_NAMES[p.role])}}</td><td>{{p.products}}</td><td>{{m.st(p.status)}}</td></tr>{% endfor %}</table></div>
+<details class="card"><summary>{{t('Invite a new person')}}</summary><form method="post">{{m.tok()}}<div class="grid">
+<div><label>{{t('Email')}}</label><input name="email" type="email" required></div><div><label>{{t('Name')}}</label><input name="name"></div>
+<div><label>{{t('Role')}}</label><select name="role">{% for r in ROLES %}{% if admin or r not in ('admin','coordinator') %}<option value="{{r}}">{{t(ROLE_NAMES[r])}}</option>{% endif %}{% endfor %}</select></div>
+<div><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}">{{t(r)}}</option>{% endfor %}</select></div>
+<div><label>{{t('Contract')}}</label><select name="contract_type"><option>A</option><option>B</option><option>B + Part 2</option><option>C</option><option>Partner agreement</option></select></div>
+<div><label>{{t('Language')}}</label><select name="lang">{% for k,v in LANGS.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></div>
+<div><label>{{t('Introduced by (employee)')}}</label><select name="introduced_by"><option value="">-</option>{% for e in employees %}<option value="{{e.id}}">{{e.name}}</option>{% endfor %}</select></div></div>
+<label>{{t('Products')}}</label>{% for p in PRODUCTS %}<label><input type="checkbox" name="products" value="{{p}}">{{p}}</label>{% endfor %}
+<button>{{t('Create invitation')}}</button></form></details>{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{p.name}}</h1><p class="mut">{{p.company or ''}} {{p.partner or ''}}</p>
+<div class="card">{% for s in steps %}<div class="step"><span class="dot {{'d' if s.status=='Done' else 'p' if s.status=='In progress'}}"></span><div style="flex:1"><b>{{t(s.name)}}</b> · {{t(s.status)}}{% if s.date %} · {{s.date}}{% endif %}
+{% if s.note %}<br>{{s.note}}{% endif %}{% if s.updated %}<br><span class="mut">{{t('Updated')}} {{s.updated[:10]}}</span>{% endif %}
+{% if staff %}<details><summary class="mut">{{t('Update')}}</summary><form method="post" class="row">{{m.tok()}}<input type="hidden" name="step_id" value="{{s.id}}">
+<select name="status">{% for x in STEP_STATUS %}<option value="{{x}}" {{'selected' if x==s.status}}>{{t(x)}}</option>{% endfor %}</select><input type="date" name="date" value="{{s.date or ''}}"><input name="note" value="{{s.note or ''}}" placeholder="{{t('Note')}}"><button>{{t('Save')}}</button></form></details>{% endif %}</div></div>{% endfor %}</div>{% endblock %}

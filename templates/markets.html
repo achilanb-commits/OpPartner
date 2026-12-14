@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Markets')}}</h1><p class="mut">{{t('White-label AI: one partner per market. Countries not listed are open.')}}</p>
+<div class="card scroll"><table><tr><th>{{t('Market')}}</th><th>{{t('Status')}}</th><th>{{t('Held until')}}</th><th>{{t('Note')}}</th></tr>
+{% for r in rows %}<tr><td>{{r.country}}</td><td>{{m.st(r.status)}}</td><td>{{r.hold_until or '-'}}</td><td>{{r.note or ''}}</td></tr>{% endfor %}</table></div>
+{% if staff %}<details class="card"><summary>{{t('Update a market')}}</summary><form method="post" class="row">{{m.tok()}}<input name="country" placeholder="{{t('Market')}}" required>
+<select name="status">{% for s in MARKET_STATUS %}<option value="{{s}}">{{t(s)}}</option>{% endfor %}</select><input name="note" placeholder="{{t('Note')}}"><button>{{t('Save')}}</button></form></details>{% endif %}{% endblock %}

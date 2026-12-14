@@ -1,0 +1,729 @@
+"""OP partner / sales platform - Phase 1 (see PRD v1, 14 Dec 2026).
+Flask + SQLite. One process, one data folder. See README.md."""
+import os, re, io, csv, zipfile, secrets, sqlite3, smtplib, datetime as dt
+from email.message import EmailMessage
+from functools import wraps
+from flask import (Flask, g, request, session, redirect, url_for, render_template,
+                   abort, send_from_directory, send_file, flash)
+from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+from i18n import T, LANGS, RTL
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("DATA_DIR", os.path.join(BASE, "data"))
+UP = os.path.join(DATA, "uploads")
+os.makedirs(UP, exist_ok=True)
+SITE = os.environ.get("SITE_NAME", "OP Partner")
+DEV = os.environ.get("DEV_SHOW_CODE") == "1"       # never set in production
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(MAX_CONTENT_LENGTH=1024 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1",
+                  PERMANENT_SESSION_LIFETIME=dt.timedelta(hours=12))
+
+ROLES = ["admin", "coordinator", "employee", "seller", "specialist", "partner"]
+ROLE_NAMES = {"admin": "Management", "coordinator": "Coordinator", "employee": "Salaried sales employee",
+              "seller": "Commission seller or referrer", "specialist": "Young specialist with advance",
+              "partner": "Partner"}
+RATE_GROUPS = ["seller", "referrer", "employee"]
+PRODUCTS = ["White-label AI", "Counselina", "AI Content Signer", "StickyCapture", "OP Capture SDK", "Original Pictures"]
+CATEGORIES = ["Introduction", "Product demo", "Sales presentation", "Price list", "Certificate",
+              "Contract draft", "Policy", "Other"]
+AUDIENCES = ["Sales", "Partners", "End users"]
+STAGES = ["Introduced", "Meeting held", "Demo or price offer", "Contract negotiation", "Signed", "Paid"]
+STATUSES = ["pending", "approved", "company", "rejected", "released"]
+REPORT_KINDS = ["Contact", "Meeting", "Demo", "Price offer", "Contract negotiation"]
+DOC_KINDS = ["Signed contract", "Draft", "Amendment", "Company document", "Commission statement"]
+STEPS = ["Contract signed", "Payment received", "Set-up", "Build", "Testing",
+         "Submitted to App Store and Google Play", "Store approval", "Payment connection (Stripe)",
+         "Handover", "Launch"]
+STEP_STATUS = ["Not started", "In progress", "Done"]
+MARKET_STATUS = ["Open", "In negotiation", "Sold"]
+OWN_DAYS, EXT_DAYS, HOLD_DAYS, MAX_NO_MEETING, REREG_WAIT = 90, 30, 60, 30, 30
+
+SCHEMA = """
+create table if not exists users(id integer primary key, email text unique, name text, pw_hash text,
+ role text, rate_group text, lang text default 'en', active integer default 0, status text default 'invited',
+ contract_type text, products text default '', address text, country text, bank text, tax text, phone text,
+ invite_token text, introduced_by integer, start_date text, end_date text, consent_ts text,
+ otp_hash text, otp_exp text, otp_tries integer default 0, fails integer default 0, lock_until text, created text);
+create table if not exists audit(id integer primary key, ts text, user_id integer, action text, detail text);
+create table if not exists library(id integer primary key, title text, product text, category text, audience text,
+ language text, internal integer default 0, filename text, stored text, current integer default 1,
+ replaces integer, ts text, uploaded_by integer);
+create table if not exists rates(id integer primary key, rate_group text, one_time real, recurring real,
+ effective text, note text, changed_by integer, ts text);
+create table if not exists documents(id integer primary key, owner_id integer, title text, kind text,
+ filename text, stored text, ts text, uploaded_by integer);
+create table if not exists customers(id integer primary key, ts text, seller_id integer, company text, norm text,
+ contact text, product text, market text, source text, status text default 'pending', stage text default 'Introduced',
+ owner_until text, extensions integer default 0, rate_one real, rate_rec real, rate_group text,
+ next_followup text, released_on text, decided_by integer);
+create table if not exists notes(id integer primary key, customer_id integer, ts text, user_id integer, text text);
+create table if not exists reports(id integer primary key, ts text, user_id integer, customer_id integer,
+ kind text, result text, next_step text);
+create table if not exists projects(id integer primary key, name text, customer_id integer, partner_id integer, ts text);
+create table if not exists steps(id integer primary key, project_id integer, idx integer, name text,
+ status text default 'Not started', date text, note text, updated text);
+create table if not exists payments(id integer primary key, customer_id integer, amount real, currency text,
+ date text, kind text, recorded_by integer, ts text);
+create table if not exists markets(country text primary key, status text, customer_id integer, hold_until text, note text);
+create table if not exists meta(k text primary key, v text);
+"""
+
+# ---------- helpers ----------
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(os.path.join(DATA, "site.db"))
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+@app.teardown_appcontext
+def _close(e):
+    d = g.pop("db", None)
+    if d: d.close()
+
+def q(sql, *a): return db().execute(sql, a).fetchall()
+def q1(sql, *a): return db().execute(sql, a).fetchone()
+def ex(sql, *a):
+    c = db().execute(sql, a); db().commit(); return c.lastrowid
+
+def now(): return dt.datetime.utcnow().replace(microsecond=0).isoformat()
+def today(): return dt.date.today().isoformat()
+def plus(days, start=None):
+    d = dt.date.fromisoformat((start or today())[:10]); return (d + dt.timedelta(days=days)).isoformat()
+
+def init_db():
+    with app.app_context():
+        db().executescript(SCHEMA)
+        if not q1("select 1 from rates"):
+            for grp, a, b in (("seller", 15, 7), ("referrer", 7.5, 3.5), ("employee", 7.5, 3.5)):
+                ex("insert into rates(rate_group,one_time,recurring,effective,note,ts) values(?,?,?,?,?,?)",
+                   grp, a, b, today(), "Initial schedule (SN-01 Schedule A)", now())
+        if not q1("select 1 from markets"):
+            ex("insert into markets(country,status,note) values('Canada','Sold','Existing partner contract')")
+
+def lang():
+    l = (g.user["lang"] if getattr(g, "user", None) else session.get("lang")) or "en"
+    return l if l in LANGS else "en"
+
+def t(s, **kw):
+    out = T.get(lang(), {}).get(s, s)
+    return out.format(**kw) if kw else out
+
+def audit(action, detail=""):
+    uid = g.user["id"] if getattr(g, "user", None) else None
+    ex("insert into audit(ts,user_id,action,detail) values(?,?,?,?)", now(), uid, action, str(detail)[:500])
+
+def send_mail(to, subject, body):
+    host = os.environ.get("SMTP_HOST")
+    if not host:
+        app.logger.warning("MAIL (no SMTP configured) to=%s subject=%s\n%s", to, subject, body); return False
+    m = EmailMessage(); m["From"] = os.environ.get("SMTP_FROM", "no-reply@localhost"); m["To"] = to
+    m["Subject"] = subject; m.set_content(body)
+    with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "587")), timeout=20) as s:
+        s.starttls()
+        if os.environ.get("SMTP_USER"): s.login(os.environ["SMTP_USER"], os.environ.get("SMTP_PASS", ""))
+        s.send_message(m)
+    return True
+
+def csrf():
+    if "csrf" not in session: session["csrf"] = secrets.token_urlsafe(24)
+    return session["csrf"]
+
+def staff(): return g.user and g.user["role"] in ("admin", "coordinator")
+def admin(): return g.user and g.user["role"] == "admin"
+def sells(): return g.user and g.user["role"] in ("employee", "seller", "specialist")
+
+def need(*roles):
+    def deco(f):
+        @wraps(f)
+        def w(*a, **k):
+            if not g.user: return redirect(url_for("login"))
+            if roles and g.user["role"] not in roles: abort(403)
+            return f(*a, **k)
+        return w
+    return deco
+
+def save_file(fs):
+    name = secure_filename(fs.filename or "") or "file"
+    stored = secrets.token_hex(12) + "_" + name
+    fs.save(os.path.join(UP, stored)); return name, stored
+
+def norm_company(s):
+    s = re.sub(r"\b(gmbh|inc|ltd|llc|ag|co|corp|limited|company|fze|fzco|sarl|bv)\b\.?", " ", s.lower())
+    return re.sub(r"[\W_]+", "", s)
+
+def current_rate(group):
+    return q1("select * from rates where rate_group=? and effective<=? order by effective desc,id desc limit 1", group, today())
+
+def sweep():
+    """Daily: release expired ownership, free expired market holds."""
+    if (q1("select v from meta where k='sweep'") or {"v": ""})["v"] == today(): return
+    for c in q("select id,market,product from customers where status='approved' and owner_until<? "
+               "and stage not in ('Signed','Paid')", today()):
+        ex("update customers set status='released', released_on=? where id=?", today(), c["id"])
+    ex("update markets set status='Open', customer_id=null, hold_until=null "
+       "where status='In negotiation' and hold_until is not null and hold_until<?", today())
+    ex("insert into meta(k,v) values('sweep',?) on conflict(k) do update set v=excluded.v", today())
+
+@app.before_request
+def _before():
+    g.user = None
+    if session.get("uid"):
+        g.user = q1("select * from users where id=? and active=1", session["uid"])
+        if not g.user: session.clear()
+    if request.method == "POST" and request.form.get("csrf") != session.get("csrf"):
+        abort(400)
+    sweep()
+
+@app.context_processor
+def _ctx():
+    u = g.user; nav = []
+    if u:
+        r = u["role"]; nav = [("home", "Home"), ("library", "Library")]
+        if r != "partner": nav += [("customers", "Customers"), ("reports", "Reports")]
+        nav += [("projects", "Projects")]
+        if r != "partner": nav += [("payments", "Payments"), ("markets", "Markets"), ("rates", "Rates")]
+        nav += [("documents", "Contracts")]
+        if staff(): nav += [("people", "People")]
+        if admin(): nav += [("audit_log", "Log")]
+        nav += [("account", "Account")]
+    return dict(t=t, user=u, lang=lang(), rtl=lang() in RTL, csrf=csrf, nav=nav, staff=staff(), admin=admin(),
+                sells=sells(), SITE=SITE, LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
+
+@app.after_request
+def _after(resp):
+    # keep ISO dates readable in right-to-left pages
+    if lang() in RTL and resp.mimetype == "text/html" and not resp.direct_passthrough:
+        resp.set_data(re.sub(r'(?<![\w"=/-])(\d{4}-\d{2}-\d{2})(?![\w"-])', r'<bdi dir="ltr">\1</bdi>', resp.get_data(as_text=True)))
+    resp.headers["X-Frame-Options"] = "DENY"; resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    return resp
+
+# ---------- login ----------
+@app.route("/lang/<code>")
+def set_lang(code):
+    if code in LANGS:
+        session["lang"] = code
+        if g.user: ex("update users set lang=? where id=?", code, g.user["id"])
+    return redirect(request.referrer or url_for("home"))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        u = q1("select * from users where email=? and active=1", email)
+        if u and u["lock_until"] and u["lock_until"] > now():
+            flash(t("Too many attempts. Try again in 15 minutes.")); return redirect(url_for("login"))
+        if u and u["pw_hash"] and check_password_hash(u["pw_hash"], request.form.get("password", "")):
+            code = f"{secrets.randbelow(10**6):06d}"
+            ex("update users set otp_hash=?,otp_exp=?,otp_tries=0,fails=0 where id=?", generate_password_hash(code),
+               (dt.datetime.utcnow() + dt.timedelta(minutes=10)).isoformat(), u["id"])
+            send_mail(u["email"], f"{SITE}: login code", f"Your login code is {code}. It is valid for 10 minutes.")
+            keep = session.get("lang"); session.clear(); session["pending"] = u["id"]
+            if keep: session["lang"] = keep
+            if DEV: flash("DEV code: " + code)
+            return redirect(url_for("verify"))
+        if u:
+            f = u["fails"] + 1
+            ex("update users set fails=?, lock_until=? where id=?", f,
+               (dt.datetime.utcnow() + dt.timedelta(minutes=15)).isoformat() if f >= 5 else None, u["id"])
+        flash(t("Wrong email or password."))
+    return render_template("login.html")
+
+@app.route("/verify", methods=["GET", "POST"])
+def verify():
+    uid = session.get("pending")
+    if not uid: return redirect(url_for("login"))
+    if request.method == "POST":
+        u = q1("select * from users where id=? and active=1", uid)
+        ok = (u and u["otp_hash"] and u["otp_tries"] < 5 and u["otp_exp"] > dt.datetime.utcnow().isoformat()
+              and check_password_hash(u["otp_hash"], request.form.get("code", "").strip()))
+        if ok:
+            ex("update users set otp_hash=null where id=?", uid)
+            session.pop("pending"); session["uid"] = uid; session.permanent = True
+            g.user = u; audit("login"); return redirect(url_for("home"))
+        if u: ex("update users set otp_tries=otp_tries+1 where id=?", uid)
+        flash(t("Wrong or expired code."))
+    return render_template("verify.html")
+
+@app.route("/logout")
+def logout():
+    session.clear(); return redirect(url_for("login"))
+
+@app.route("/account", methods=["GET", "POST"])
+@need()
+def account():
+    if request.method == "POST":
+        p = request.form.get("password", "")
+        if len(p) < 10: flash(t("Password must have at least 10 characters."))
+        else:
+            ex("update users set pw_hash=? where id=?", generate_password_hash(p), g.user["id"])
+            audit("password changed"); flash(t("Saved."))
+    return render_template("account.html")
+
+# ---------- home ----------
+@app.route("/")
+@need()
+def home():
+    u = g.user; d = {}
+    if u["role"] != "partner":
+        own = "" if staff() else " and seller_id=%d" % u["id"]
+        d["due"] = q("select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.status in "
+                     "('approved','company') and c.stage not in ('Paid') and c.next_followup is not null and "
+                     "c.next_followup<=?" + own + " order by c.next_followup", today())
+        d["expiring"] = q("select c.*,u.name seller from customers c join users u on u.id=c.seller_id where "
+                          "c.status='approved' and c.stage not in ('Signed','Paid') and c.owner_until<=?" + own +
+                          " order by c.owner_until", plus(10))
+    if staff():
+        d["pending"] = q("select c.*,u.name seller from customers c join users u on u.id=c.seller_id "
+                         "where c.status='pending' order by c.ts")
+        d["onboard"] = q("select * from users where status in ('submitted','awaiting_signature') order by created")
+    d["projects"] = visible_projects()
+    return render_template("home.html", **d)
+
+# ---------- library ----------
+def lib_visible(row):
+    if staff(): return True
+    if row["internal"] or not row["current"]: return False
+    prods = [p.strip() for p in (g.user["products"] or "").split(",") if p.strip()]
+    if row["product"] not in prods and row["product"] != "Original Pictures": return False
+    if g.user["role"] == "partner": return row["audience"] in ("Partners", "End users")
+    return row["audience"] in ("Sales", "End users")
+
+@app.route("/library")
+@need()
+def library():
+    f = {k: request.args.get(k, "") for k in ("product", "category", "language", "s")}
+    rows = [r for r in q("select * from library where current=1 order by product,category,ts desc") if lib_visible(r)]
+    for k in ("product", "category", "language"):
+        if f[k]: rows = [r for r in rows if r[k] == f[k]]
+    if f["s"]: rows = [r for r in rows if f["s"].lower() in (r["title"] + " " + r["product"]).lower()]
+    return render_template("library.html", rows=rows, f=f, PRODUCTS=PRODUCTS, CATEGORIES=CATEGORIES,
+                           AUDIENCES=AUDIENCES)
+
+@app.route("/library/new", methods=["POST"])
+@need("admin", "coordinator")
+def library_new():
+    fm = request.form; fs = request.files.get("file")
+    if not fs or not fs.filename or not fm.get("title"): flash(t("Title and file are required.")); return redirect(url_for("library"))
+    if fm.get("category") == "Price list" and not admin(): abort(403)
+    name, stored = save_file(fs)
+    rep = fm.get("replaces") or None
+    if rep: ex("update library set current=0 where id=?", rep)
+    ex("insert into library(title,product,category,audience,language,internal,filename,stored,replaces,ts,uploaded_by)"
+       " values(?,?,?,?,?,?,?,?,?,?,?)", fm["title"], fm["product"], fm["category"], fm["audience"], fm["language"],
+       1 if fm.get("internal") else 0, name, stored, rep, now(), g.user["id"])
+    audit("library upload", fm["title"]); flash(t("Saved.")); return redirect(url_for("library"))
+
+@app.route("/library/<int:i>")
+@need()
+def library_get(i):
+    r = q1("select * from library where id=?", i)
+    if not r or not lib_visible(r): abort(404)
+    return send_from_directory(UP, r["stored"], download_name=r["filename"], as_attachment=False)
+
+# ---------- rates ----------
+@app.route("/rates", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def rates():
+    if request.method == "POST":
+        if not admin(): abort(403)
+        fm = request.form
+        ex("insert into rates(rate_group,one_time,recurring,effective,note,changed_by,ts) values(?,?,?,?,?,?,?)",
+           fm["rate_group"], float(fm["one_time"]), float(fm["recurring"]), fm.get("effective") or today(),
+           fm.get("note", ""), g.user["id"], now())
+        audit("rate change", f'{fm["rate_group"]} {fm["one_time"]}/{fm["recurring"]} from {fm.get("effective")}')
+        flash(t("Saved. Customers already registered keep their locked rate."))
+        return redirect(url_for("rates"))
+    cur = {grp: current_rate(grp) for grp in RATE_GROUPS}
+    hist = q("select r.*,u.name who from rates r left join users u on u.id=r.changed_by order by r.ts desc,r.id desc")
+    return render_template("rates.html", cur=cur, hist=hist, RATE_GROUPS=RATE_GROUPS)
+
+# ---------- people / onboarding ----------
+@app.route("/people", methods=["GET", "POST"])
+@need("admin", "coordinator")
+def people():
+    if request.method == "POST":
+        fm = request.form; email = fm["email"].strip().lower()
+        if fm["role"] not in ROLES or (fm["role"] in ("admin", "coordinator") and not admin()): abort(403)
+        if q1("select 1 from users where email=?", email): flash(t("This email already exists."))
+        else:
+            tok = secrets.token_urlsafe(24)
+            ex("insert into users(email,name,role,rate_group,lang,contract_type,products,invite_token,introduced_by,"
+               "created) values(?,?,?,?,?,?,?,?,?,?)", email, fm.get("name", ""), fm["role"], fm.get("rate_group") or None,
+               fm.get("lang", "en"), fm.get("contract_type", ""), ",".join(request.form.getlist("products")), tok,
+               fm.get("introduced_by") or None, now())
+            link = url_for("join", token=tok, _external=True)
+            send_mail(email, f"{SITE}: invitation", f"You are invited to {SITE}. Complete your details here:\n{link}")
+            audit("invite", email); flash(t("Invitation created. Link: {link}", link=link))
+        return redirect(url_for("people"))
+    return render_template("people.html", rows=q("select * from users order by active desc,role,name"), ROLES=ROLES,
+                           RATE_GROUPS=RATE_GROUPS, PRODUCTS=PRODUCTS,
+                           employees=q("select id,name from users where role in ('employee','coordinator') and active=1"))
+
+@app.route("/join/<token>", methods=["GET", "POST"])
+def join(token):
+    u = q1("select * from users where invite_token=? and status='invited'", token)
+    if not u: abort(404)
+    if request.method == "POST":
+        fm = request.form
+        if len(fm.get("password", "")) < 10 or not fm.get("consent") or not fm.get("declare"):
+            flash(t("Please fill in every field, choose a password of at least 10 characters and tick both boxes."))
+        else:
+            ex("update users set name=?,address=?,country=?,phone=?,bank=?,tax=?,pw_hash=?,status='submitted',"
+               "consent_ts=?,invite_token=null where id=?", fm["name"], fm["address"], fm["country"], fm.get("phone", ""),
+               fm["bank"], fm.get("tax", ""), generate_password_hash(fm["password"]), now(), u["id"])
+            return render_template("joined.html")
+    return render_template("join.html", u=u)
+
+@app.route("/people/<int:i>", methods=["GET", "POST"])
+@need("admin", "coordinator")
+def person(i):
+    u = q1("select * from users where id=?", i)
+    if not u: abort(404)
+    if request.method == "POST":
+        a = request.form.get("action")
+        if a == "approve" and admin() and u["status"] == "submitted":
+            ex("update users set status='awaiting_signature' where id=?", i)
+            audit("onboarding approved", u["email"])
+            flash(t("Approved. Send the contract for signature through DocuSign, then upload the signed copy here."))
+        elif a == "activate" and u["status"] == "awaiting_signature":
+            if not q1("select 1 from documents where owner_id=? and kind='Signed contract'", i):
+                flash(t("Upload the signed contract first."))
+            else:
+                ex("update users set status='active',active=1,start_date=? where id=?", request.form.get("start") or today(), i)
+                audit("activated", u["email"]); flash(t("Saved."))
+        elif a == "end" and admin():
+            ex("update users set status='ended',active=0,end_date=? where id=?", request.form.get("end") or today(), i)
+            audit("access closed", u["email"]); flash(t("Access closed. Customers follow the Policy: signed stay, running ownership stays until it ends."))
+        elif a == "edit" and admin():
+            ex("update users set products=?,rate_group=?,lang=? where id=?", ",".join(request.form.getlist("products")),
+               request.form.get("rate_group") or None, request.form.get("lang", "en"), i)
+            audit("user edited", u["email"]); flash(t("Saved."))
+        return redirect(url_for("person", i=i))
+    audit("viewed personal and bank details", u["email"])
+    return render_template("person.html", p=u, docs=q("select * from documents where owner_id=? order by ts desc", i),
+                           gates=gates(u) if u["role"] == "specialist" else None, PRODUCTS=PRODUCTS,
+                           RATE_GROUPS=RATE_GROUPS, DOC_KINDS=DOC_KINDS)
+
+def add_months(d, n):
+    y, m = divmod(d.month - 1 + n, 12); return dt.date(d.year + y, m + 1, min(d.day, 28))
+
+def gates(u):
+    if not u["start_date"]: return []
+    s = dt.date.fromisoformat(u["start_date"]); out = []
+    pros = q1("select count(*) n from customers where seller_id=? and status='approved' and stage in "
+              "('Demo or price offer','Contract negotiation','Signed','Paid')", u["id"])["n"]
+    nego = q1("select count(*) n from customers where seller_id=? and status='approved' and stage in "
+              "('Contract negotiation','Signed','Paid')", u["id"])["n"]
+    for m in (1, 2, 3):
+        a, b = add_months(s, m - 1), add_months(s, m)
+        reps = q("select date(ts) d,kind from reports where user_id=? and date(ts)>=? and date(ts)<?",
+                 u["id"], a.isoformat(), b.isoformat())
+        weeks = [0, 0, 0, 0]
+        for r in reps: weeks[min((dt.date.fromisoformat(r["d"]) - a).days // 7, 3)] += 1
+        meet = sum(1 for r in reps if r["kind"] in ("Meeting", "Demo"))
+        met = min(weeks) >= 20 and meet >= 4 and (m < 2 or pros >= 3) and (m < 3 or nego >= 1)
+        out.append(dict(month=m, start=a.isoformat(), end=b.isoformat(), weeks=weeks, meetings=meet,
+                        prospects=pros, nego=nego, met=met, over=b <= dt.date.today()))
+    return out
+
+# ---------- documents (contracts) ----------
+@app.route("/documents", methods=["GET", "POST"])
+@need()
+def documents():
+    if request.method == "POST":
+        if not staff(): abort(403)
+        fs = request.files.get("file"); fm = request.form
+        if not fs or not fs.filename: flash(t("Title and file are required."))
+        else:
+            name, stored = save_file(fs)
+            ex("insert into documents(owner_id,title,kind,filename,stored,ts,uploaded_by) values(?,?,?,?,?,?,?)",
+               int(fm["owner_id"]), fm.get("title") or name, fm["kind"], name, stored, now(), g.user["id"])
+            audit("document upload", f'{fm["kind"]} for user {fm["owner_id"]}'); flash(t("Saved."))
+        return redirect(request.form.get("back") or url_for("documents"))
+    if staff():
+        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id order by d.ts desc")
+    else:
+        rows = q("select d.*,u.name owner from documents d join users u on u.id=d.owner_id where owner_id=? "
+                 "order by d.ts desc", g.user["id"])
+    return render_template("documents.html", rows=rows, DOC_KINDS=DOC_KINDS,
+                           users=q("select id,name,email from users order by name") if staff() else [])
+
+@app.route("/documents/<int:i>")
+@need()
+def document_get(i):
+    d = q1("select * from documents where id=?", i)
+    if not d or not (staff() or d["owner_id"] == g.user["id"]): abort(404)
+    audit("document opened", d["title"])
+    return send_from_directory(UP, d["stored"], download_name=d["filename"], as_attachment=False)
+
+# ---------- customers (Register) ----------
+def can_see_customer(c): return staff() or c["seller_id"] == g.user["id"]
+
+@app.route("/customers", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def customers():
+    if request.method == "POST":
+        fm = request.form; n = norm_company(fm.get("company", "")); uid = g.user["id"]
+        if staff() and fm.get("seller_id"): uid = int(fm["seller_id"])
+        seller = q1("select * from users where id=?", uid)
+        dup = q1("select * from customers where norm=? and product=? and status in ('pending','approved','company')",
+                 n, fm.get("product"))
+        again = q1("select 1 from customers where norm=? and product=? and seller_id=? and status='released' and "
+                   "released_on>?", n, fm.get("product"), uid, plus(-REREG_WAIT))
+        idle = q1("select count(*) n from customers where seller_id=? and status='approved' and stage='Introduced'", uid)["n"]
+        if not n or fm.get("product") not in PRODUCTS: flash(t("Company and product are required."))
+        elif dup:
+            flash(t("Already registered. Not free before {date}.", date=dup["owner_until"] or "-"))
+        elif again: flash(t("You can register this customer again 30 days after it was released."))
+        elif idle >= MAX_NO_MEETING: flash(t("You have 30 registered customers without a meeting. Log meetings or release some first."))
+        else:
+            grp = seller["rate_group"] or ("employee" if seller["role"] == "employee" else "seller")
+            r = current_rate(grp)
+            ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,rate_one,rate_rec,rate_group)"
+               " values(?,?,?,?,?,?,?,?,?,?,?)", now(), uid, fm["company"].strip(), n, fm.get("contact", ""), fm["product"],
+               fm.get("market", "") if fm["product"] == "White-label AI" else "", fm.get("source", ""),
+               r["one_time"], r["recurring"], grp)
+            flash(t("Registered. The coordinator will confirm within 3 working days."))
+        return redirect(url_for("customers"))
+    base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
+    rows = q(base + " order by c.ts desc") if staff() else q(base + " where c.seller_id=? order by c.ts desc", g.user["id"])
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS,
+                           sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist')") if staff() else [])
+
+@app.route("/customers/<int:i>", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def customer(i):
+    c = q1("select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.id=?", i)
+    if not c or not can_see_customer(c): abort(404)
+    if request.method == "POST":
+        fm = request.form; a = fm.get("action")
+        if a == "stage" and fm.get("stage") in STAGES and c["status"] in ("approved", "company"):
+            ex("update customers set stage=? where id=?", fm["stage"], i)
+            if c["product"] == "White-label AI" and c["market"]:
+                if fm["stage"] == "Contract negotiation":
+                    m = q1("select * from markets where country=?", c["market"])
+                    if not m or m["status"] == "Open":
+                        ex("insert into markets(country,status,customer_id,hold_until) values(?,?,?,?) on conflict(country) "
+                           "do update set status=excluded.status,customer_id=excluded.customer_id,hold_until=excluded.hold_until",
+                           c["market"], "In negotiation", i, plus(HOLD_DAYS))
+                elif fm["stage"] in ("Signed", "Paid"):
+                    ex("insert into markets(country,status,customer_id) values(?,?,?) on conflict(country) do update set "
+                       "status='Sold',customer_id=excluded.customer_id,hold_until=null", c["market"], "Sold", i)
+        elif a == "followup":
+            ex("update customers set next_followup=? where id=?", fm.get("date") or None, i)
+        elif a == "note" and fm.get("text", "").strip():
+            ex("insert into notes(customer_id,ts,user_id,text) values(?,?,?,?)", i, now(), g.user["id"], fm["text"].strip())
+        elif staff() and a in ("approve", "company") and c["status"] == "pending":
+            ex("update customers set status=?,owner_until=?,decided_by=? where id=?",
+               "approved" if a == "approve" else "company", plus(OWN_DAYS, c["ts"]) if a == "approve" else None, g.user["id"], i)
+            if a == "company":
+                r = current_rate("referrer")
+                ex("update customers set rate_one=?,rate_rec=?,rate_group='referrer' where id=?", r["one_time"], r["recurring"], i)
+            audit("registration " + a, c["company"])
+        elif staff() and a == "reject" and c["status"] == "pending":
+            ex("update customers set status='rejected',decided_by=? where id=?", g.user["id"], i); audit("registration rejected", c["company"])
+        elif staff() and a == "extend" and c["status"] == "approved":
+            if c["stage"] != "Contract negotiation": flash(t("Extension is only possible during contract negotiation."))
+            else:
+                ex("update customers set owner_until=?,extensions=extensions+1 where id=?", plus(EXT_DAYS, max(c["owner_until"], today())), i)
+                audit("ownership extended", c["company"])
+        elif a == "release" and c["status"] == "approved":
+            ex("update customers set status='released',released_on=? where id=?", today(), i); audit("released", c["company"])
+        return redirect(url_for("customer", i=i))
+    return render_template("customer.html", c=c, STAGES=STAGES,
+                           notes=q("select n.*,u.name who from notes n join users u on u.id=n.user_id where customer_id=? order by ts desc", i),
+                           reps=q("select r.*,u.name who from reports r join users u on u.id=r.user_id where customer_id=? order by ts desc", i),
+                           pays=q("select * from payments where customer_id=? order by date desc", i))
+
+# ---------- reports ----------
+@app.route("/reports", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def reports():
+    if request.method == "POST":
+        fm = request.form; cid = int(fm["customer_id"]) if fm.get("customer_id") else None
+        if cid:
+            c = q1("select * from customers where id=?", cid)
+            if not c or not can_see_customer(c): abort(403)
+            if fm.get("next_date"): ex("update customers set next_followup=? where id=?", fm["next_date"], cid)
+        if fm.get("kind") not in REPORT_KINDS or not fm.get("result", "").strip(): flash(t("Please fill in the result."))
+        else:
+            ex("insert into reports(ts,user_id,customer_id,kind,result,next_step) values(?,?,?,?,?,?)", now(), g.user["id"],
+               cid, fm["kind"], fm["result"].strip(), fm.get("next_step", "").strip()); flash(t("Saved."))
+        return redirect(url_for("reports"))
+    base = ("select r.*,u.name who,c.company from reports r join users u on u.id=r.user_id "
+            "left join customers c on c.id=r.customer_id")
+    rows = q(base + " order by r.ts desc limit 300") if staff() else q(base + " where r.user_id=? order by r.ts desc limit 300", g.user["id"])
+    mine = q("select id,company from customers where status in ('approved','company','pending')" +
+             ("" if staff() else " and seller_id=%d" % g.user["id"]) + " order by company")
+    return render_template("reports.html", rows=rows, mine=mine, REPORT_KINDS=REPORT_KINDS,
+                           gates=gates(g.user) if g.user["role"] == "specialist" else None)
+
+# ---------- projects ----------
+def visible_projects():
+    base = ("select p.*,c.company,c.seller_id,pu.name partner from projects p left join customers c on c.id=p.customer_id "
+            "left join users pu on pu.id=p.partner_id")
+    rows = q(base + " order by p.ts desc")
+    if staff(): return rows
+    return [r for r in rows if r["partner_id"] == g.user["id"] or r["seller_id"] == g.user["id"]]
+
+@app.route("/projects", methods=["GET", "POST"])
+@need()
+def projects():
+    if request.method == "POST":
+        if not staff(): abort(403)
+        fm = request.form
+        pid = ex("insert into projects(name,customer_id,partner_id,ts) values(?,?,?,?)", fm["name"],
+                 fm.get("customer_id") or None, fm.get("partner_id") or None, now())
+        for k, s in enumerate(STEPS): ex("insert into steps(project_id,idx,name) values(?,?,?)", pid, k, s)
+        audit("project created", fm["name"]); return redirect(url_for("project", i=pid))
+    return render_template("projects.html", rows=visible_projects(),
+                           custs=q("select id,company from customers where stage in ('Signed','Paid')") if staff() else [],
+                           partners=q("select id,name from users where role='partner'") if staff() else [])
+
+@app.route("/projects/<int:i>", methods=["GET", "POST"])
+@need()
+def project(i):
+    p = next((r for r in visible_projects() if r["id"] == i), None)
+    if not p: abort(404)
+    if request.method == "POST":
+        if not staff(): abort(403)
+        fm = request.form
+        if fm.get("status") in STEP_STATUS:
+            ex("update steps set status=?,date=?,note=?,updated=? where id=? and project_id=?", fm["status"],
+               fm.get("date") or None, fm.get("note", "").strip(), now(), int(fm["step_id"]), i)
+        return redirect(url_for("project", i=i))
+    return render_template("project.html", p=p, steps=q("select * from steps where project_id=? order by idx", i),
+                           STEP_STATUS=STEP_STATUS)
+
+# ---------- payments ----------
+@app.route("/payments", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def payments():
+    if request.method == "POST":
+        if not staff(): abort(403)
+        fm = request.form
+        ex("insert into payments(customer_id,amount,currency,date,kind,recorded_by,ts) values(?,?,?,?,?,?,?)",
+           int(fm["customer_id"]), float(fm["amount"]), fm.get("currency", "USD"), fm.get("date") or today(),
+           fm["kind"], g.user["id"], now())
+        audit("payment recorded", f'customer {fm["customer_id"]} {fm["amount"]} {fm.get("currency")}'); flash(t("Saved."))
+        return redirect(url_for("payments"))
+    base = ("select p.*,c.company,c.rate_one,c.rate_rec,c.seller_id,u.name seller from payments p join customers c on "
+            "c.id=p.customer_id join users u on u.id=c.seller_id")
+    rows = q(base + " order by p.date desc") if staff() else q(base + " where c.seller_id=? order by p.date desc", g.user["id"])
+    return render_template("payments.html", rows=rows,
+                           custs=q("select id,company from customers where status in ('approved','company') order by company") if staff() else [])
+
+# ---------- markets ----------
+@app.route("/markets", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def markets():
+    if request.method == "POST":
+        if not staff(): abort(403)
+        fm = request.form
+        if fm.get("status") in MARKET_STATUS and fm.get("country", "").strip():
+            ex("insert into markets(country,status,note,hold_until) values(?,?,?,?) on conflict(country) do update set "
+               "status=excluded.status,note=excluded.note,hold_until=excluded.hold_until", fm["country"].strip(), fm["status"],
+               fm.get("note", ""), plus(HOLD_DAYS) if fm["status"] == "In negotiation" else None)
+            audit("market updated", fm["country"] + " " + fm["status"])
+        return redirect(url_for("markets"))
+    return render_template("markets.html", rows=q("select * from markets order by country"), MARKET_STATUS=MARKET_STATUS)
+
+# ---------- admin ----------
+@app.route("/log")
+@need("admin")
+def audit_log():
+    return render_template("audit.html", rows=q("select a.*,u.name who from audit a left join users u on u.id=a.user_id "
+                                                "order by a.id desc limit 500"))
+
+@app.route("/export")
+@need("admin")
+def export():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for tb in ("users", "customers", "notes", "reports", "projects", "steps", "payments", "markets", "rates",
+                   "documents", "library", "audit"):
+            cur = db().execute(f"select * from {tb}"); cols = [c[0] for c in cur.description]
+            keep = [k for k, c in enumerate(cols) if c not in ("pw_hash", "otp_hash", "invite_token")]
+            s = io.StringIO(); w = csv.writer(s); w.writerow([cols[k] for k in keep])
+            for row in cur: w.writerow([row[k] for k in keep])
+            z.writestr(tb + ".csv", s.getvalue())
+    buf.seek(0); audit("export")
+    return send_file(buf, download_name=f"export-{today()}.zip", as_attachment=True)
+
+# ---------- command line ----------
+@app.cli.command("create-admin")
+def create_admin():
+    """flask --app app create-admin   (reads ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD)"""
+    e, p = os.environ["ADMIN_EMAIL"].lower(), os.environ["ADMIN_PASSWORD"]
+    assert len(p) >= 10, "ADMIN_PASSWORD must have at least 10 characters"
+    ex("insert into users(email,name,pw_hash,role,active,status,products,created) values(?,?,?,'admin',1,'active',?,?) "
+       "on conflict(email) do update set pw_hash=excluded.pw_hash,active=1,role='admin'", e,
+       os.environ.get("ADMIN_NAME", "Admin"), generate_password_hash(p), ",".join(PRODUCTS), now())
+    print("admin ready:", e)
+
+@app.cli.command("remind")
+def remind():
+    """Run once a day (cron). Emails follow-ups due and ownership ending within 10 days."""
+    sweep()
+    for u in q("select * from users where active=1 and role in ('employee','seller','specialist')"):
+        due = q("select company,next_followup from customers where seller_id=? and status in ('approved','company') and "
+                "next_followup is not null and next_followup<=? and stage!='Paid'", u["id"], today())
+        exp = q("select company,owner_until from customers where seller_id=? and status='approved' and stage not in "
+                "('Signed','Paid') and owner_until<=?", u["id"], plus(10))
+        if due or exp:
+            body = "".join(f"Follow up today: {c['company']}\n" for c in due)
+            body += "".join(f"Ownership ends {c['owner_until']}: {c['company']}\n" for c in exp)
+            send_mail(u["email"], f"{SITE}: reminders for today", body)
+    print("reminders done")
+
+def seed_demo():
+    """Test sites only: if DEMO_PASSWORD is set and there are no users, create one login per role and sample data."""
+    pw = os.environ.get("DEMO_PASSWORD")
+    if not pw: return
+    with app.app_context():
+        if q1("select 1 from users"): return
+        h = generate_password_hash(pw); ids = {}
+        for email, name, role, grp in (("boss@demo.test", "Demo Management", "admin", None),
+                ("coordinator@demo.test", "Demo Coordinator", "coordinator", None),
+                ("employee@demo.test", "Demo Employee", "employee", "employee"),
+                ("seller@demo.test", "Demo Seller", "seller", "seller"),
+                ("specialist@demo.test", "Demo Specialist", "specialist", "seller"),
+                ("partner@demo.test", "Demo Partner", "partner", None)):
+            ids[role] = ex("insert into users(email,name,pw_hash,role,rate_group,active,status,products,contract_type,country,"
+                           "address,bank,start_date,created) values(?,?,?,?,?,1,'active',?,?,?,?,?,?,?)", email, name, h, role, grp,
+                           ",".join(PRODUCTS), "A", "Sampleland", "1 Sample Street", "SAMPLE-IBAN-0000", today(), now())
+        def cust(seller, company, product, market, status, stage, days_left, follow):
+            r = current_rate("employee" if seller == "employee" else "seller")
+            return ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,status,stage,owner_until,"
+                      "rate_one,rate_rec,rate_group,next_followup) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), ids[seller],
+                      company, norm_company(company), "Sample Contact", product, market, "sample data", status, stage,
+                      plus(days_left) if status == "approved" else None, r["one_time"], r["recurring"], r["rate_group"],
+                      plus(follow) if follow is not None else None)
+        c1 = cust("seller", "Example GmbH", "White-label AI", "Austria", "approved", "Signed", 60, None)
+        cust("seller", "Sample Trading LLC", "White-label AI", "Turkey", "approved", "Contract negotiation", 8, 0)
+        cust("seller", "Demo Media AG", "Counselina", "", "pending", "Introduced", 0, None)
+        cust("specialist", "Placeholder Insurance Ltd", "OP Capture SDK", "", "approved", "Demo or price offer", 70, 2)
+        cust("specialist", "Fictional Delivery Co", "StickyCapture", "", "approved", "Meeting held", 45, 0)
+        cust("employee", "Test Retail Group", "AI Content Signer", "", "approved", "Introduced", 85, 5)
+        ex("insert into markets(country,status,customer_id) values('Austria','Sold',?) on conflict(country) do update set status='Sold'", c1)
+        ex("insert into markets(country,status,hold_until) values('Turkey','In negotiation',?)", plus(40))
+        ex("insert into payments(customer_id,amount,currency,date,kind,recorded_by,ts) values(?,?,?,?,?,?,?)", c1, 49960, "USD", today(), "One-time", ids["coordinator"], now())
+        pid = ex("insert into projects(name,customer_id,partner_id,ts) values(?,?,?,?)", "Austria white-label app", c1, ids["partner"], now())
+        for k, s in enumerate(STEPS):
+            ex("insert into steps(project_id,idx,name,status,date,note,updated) values(?,?,?,?,?,?,?)", pid, k, s,
+               "Done" if k < 5 else "In progress" if k == 5 else "Not started", plus(k - 6) if k <= 5 else None,
+               "Waiting for Apple and Google review" if k == 5 else "", now() if k <= 5 else None)
+        for k in range(6):
+            ex("insert into reports(ts,user_id,customer_id,kind,result,next_step) values(?,?,?,?,?,?)", now(), ids["specialist"], None,
+               "Meeting" if k % 2 else "Contact", "Sample report %d" % (k + 1), "Follow up")
+
+init_db()
+seed_demo()
+if __name__ == "__main__":
+    app.run(debug=False)

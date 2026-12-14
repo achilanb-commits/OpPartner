@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Reports')}}</h1>
+<form class="card" method="post">{{m.tok()}}<div class="grid"><div><label>{{t('Customer')}}</label><select name="customer_id"><option value="">-</option>{% for c in mine %}<option value="{{c.id}}">{{c.company}}</option>{% endfor %}</select></div>
+<div><label>{{t('Type')}}</label><select name="kind">{% for k in REPORT_KINDS %}<option value="{{k}}">{{t(k)}}</option>{% endfor %}</select></div></div>
+<label>{{t('Result')}}</label><textarea name="result" required></textarea>
+<div class="grid"><div><label>{{t('Next step')}}</label><input name="next_step"></div><div><label>{{t('Next follow-up')}}</label><input type="date" name="next_date"></div></div><button>{{t('Save')}}</button></form>
+{% if gates %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th></tr>
+{% for x in gates %}<tr><td>{{x.month}}</td><td>{{x.weeks|join(' / ')}}</td><td>{{x.meetings}}</td><td>{{x.prospects}}</td><td>{{x.nego}}</td></tr>{% endfor %}</table></div>{% endif %}
+<div class="card scroll"><table><tr><th>{{t('Date')}}</th><th>{{t('Customer')}}</th><th>{{t('Type')}}</th><th>{{t('Result')}}</th><th>{{t('Next step')}}</th>{% if staff %}<th>{{t('By')}}</th>{% endif %}</tr>
+{% for r in rows %}<tr><td>{{r.ts[:10]}}</td><td>{{r.company or '-'}}</td><td>{{t(r.kind)}}</td><td>{{r.result}}</td><td>{{r.next_step}}</td>{% if staff %}<td>{{r.who}}</td>{% endif %}</tr>{% else %}<tr><td colspan="6" class="mut">{{t('None.')}}</td></tr>{% endfor %}</table></div>{% endblock %}

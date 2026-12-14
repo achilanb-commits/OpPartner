@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Payments')}}</h1>
+{% if staff %}<details class="card"><summary>{{t('Record a payment received')}}</summary><form method="post">{{m.tok()}}<div class="grid">
+<div><label>{{t('Customer')}}</label><select name="customer_id" required>{% for c in custs %}<option value="{{c.id}}">{{c.company}}</option>{% endfor %}</select></div>
+<div><label>{{t('Amount (net cash received)')}}</label><input name="amount" type="number" step="0.01" min="0" required></div>
+<div><label>{{t('Currency')}}</label><select name="currency"><option>USD</option><option>EUR</option><option>AED</option><option>CAD</option><option>CHF</option><option>GBP</option></select></div>
+<div><label>{{t('Date')}}</label><input name="date" type="date" value="{{today}}"></div>
+<div><label>{{t('Type')}}</label><select name="kind"><option value="One-time">{{t('One-time')}}</option><option value="Recurring">{{t('Recurring')}}</option></select></div></div><button>{{t('Save')}}</button></form></details>{% endif %}
+<div class="card scroll"><table><tr><th>{{t('Date')}}</th><th>{{t('Customer')}}</th><th>{{t('Amount')}}</th><th>{{t('Type')}}</th><th>{{t('Locked rate')}}</th><th>{{t('Commission (indicative)')}}</th>{% if staff %}<th>{{t('Seller')}}</th>{% endif %}</tr>
+{% for p in rows %}{% set r = p.rate_one if p.kind=='One-time' else p.rate_rec %}<tr><td>{{p.date}}</td><td>{{p.company}}</td><td>{{'%.2f'|format(p.amount)}} {{p.currency}}</td><td>{{t(p.kind)}}</td><td>{{r}}%</td><td>{{'%.2f'|format(p.amount*r/100)}} {{p.currency}}</td>{% if staff %}<td>{{p.seller}}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="7" class="mut">{{t('None.')}}</td></tr>{% endfor %}</table>
+<p class="mut">{{t('Indicative only. The approved monthly statement is what counts. Commission on cash of one month is paid by the end of the next month.')}}</p></div>{% endblock %}

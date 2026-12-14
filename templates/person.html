@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{p.name or p.email}}</h1>
+<div class="card">{{m.st(p.status)}} <span class="mut">{{t(ROLE_NAMES[p.role])}} · {{t('Contract')}} {{p.contract_type}} · {{p.email}}</span>
+<div class="grid"><div><label>{{t('Address')}}</label>{{p.address or '-'}}</div><div><label>{{t('Country of residence')}}</label>{{p.country or '-'}}</div>
+<div><label>{{t('Phone')}}</label>{{p.phone or '-'}}</div><div><label>{{t('Bank account')}}</label>{{p.bank or '-'}}</div><div><label>{{t('Tax number')}}</label>{{p.tax or '-'}}</div>
+<div><label>{{t('Start')}} / {{t('End')}}</label>{{p.start_date or '-'}} / {{p.end_date or '-'}}</div></div>
+{% if p.status=='submitted' and admin %}<form method="post">{{m.tok()}}<button name="action" value="approve">{{t('Approve')}}</button></form>{% endif %}
+{% if p.status=='submitted' and not admin %}<p class="mut">{{t('Waiting for management approval.')}}</p>{% endif %}
+{% if p.status=='awaiting_signature' %}<form method="post" class="row">{{m.tok()}}<div><label>{{t('Start')}}</label><input type="date" name="start" value="{{today}}"></div><button name="action" value="activate">{{t('Contract is signed: open access')}}</button></form>{% endif %}
+{% if p.status=='active' and admin and p.id!=user.id %}<form method="post" class="row">{{m.tok()}}<div><label>{{t('End')}}</label><input type="date" name="end" value="{{today}}"></div><button class="bad" name="action" value="end">{{t('Close access')}}</button></form>{% endif %}</div>
+{% if admin %}<details class="card"><summary>{{t('Products')}} / {{t('Rate group')}}</summary><form method="post">{{m.tok()}}
+{% for x in PRODUCTS %}<label><input type="checkbox" name="products" value="{{x}}" {{'checked' if x in (p.products or '').split(',')}}>{{x}}</label>{% endfor %}
+<div class="grid"><div><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if p.rate_group==r}}>{{t(r)}}</option>{% endfor %}</select></div>
+<div><label>{{t('Language')}}</label><select name="lang">{% for k,v in LANGS.items() %}<option value="{{k}}" {{'selected' if p.lang==k}}>{{v}}</option>{% endfor %}</select></div></div>
+<button name="action" value="edit">{{t('Save')}}</button></form></details>{% endif %}
+{% if gates is not none %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th><th></th></tr>
+{% for x in gates %}<tr><td>{{x.month}}<br><span class="mut">{{x.start}} → {{x.end}}</span></td><td>{{x.weeks|join(' / ')}}</td><td>{{x.meetings}}</td><td>{{x.prospects}}</td><td>{{x.nego}}</td><td><span class="pill {{'ok' if x.met else 'bad'}}">{{t('Met') if x.met else t('Not met')}}</span></td></tr>{% endfor %}</table></div>{% endif %}
+<div class="card"><h2>{{t('Contracts')}}</h2>{% for d in docs %}<div><a href="{{url_for('document_get',i=d.id)}}" target="_blank">{{d.title}}</a> <span class="mut">{{t(d.kind)}} · {{d.ts[:10]}}</span></div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}
+<form method="post" action="{{url_for('documents')}}" enctype="multipart/form-data" class="row">{{m.tok()}}<input type="hidden" name="owner_id" value="{{p.id}}"><input type="hidden" name="back" value="{{url_for('person',i=p.id)}}">
+<div><label>{{t('Type')}}</label><select name="kind">{% for k in DOC_KINDS %}<option value="{{k}}">{{t(k)}}</option>{% endfor %}</select></div><div><label>{{t('Title')}}</label><input name="title"></div><div><label>{{t('File')}}</label><input type="file" name="file" required></div><button>{{t('Upload')}}</button></form></div>{% endblock %}

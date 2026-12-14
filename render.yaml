@@ -1,0 +1,9 @@
+# Test deployment on Render (free plan: data is reset on every restart).
+services:
+  - type: web
+    name: oppartner-test
+    runtime: python
+    region: frankfurt
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 --threads 4 app:app

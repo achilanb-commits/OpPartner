@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Account')}}</h1>
+<div class="card"><b>{{user.name}}</b> · {{user.email}}<br><span class="mut">{{t(ROLE_NAMES[user.role])}}</span>
+<h2>{{t('Language')}}</h2>{{m.langs()}}
+<h2>{{t('New password')}}</h2><form method="post">{{m.tok()}}<input name="password" type="password" minlength="10" required><button>{{t('Save')}}</button></form>
+<p><a class="btn lite" href="{{url_for('logout')}}">{{t('Sign out')}}</a>
+{% if admin %} <a class="btn lite" href="{{url_for('export')}}">{{t('Export all data')}}</a>{% endif %}</p></div>{% endblock %}
