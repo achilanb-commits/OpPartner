@@ -83,3 +83,4 @@ h3{font-size:14px;color:var(--mut);margin:14px 0 2px;font-weight:600}
 .line form{margin:0}.line button.small{margin:0}
 .menu .sep:empty{padding:0;margin-top:6px}
 .searchbox{display:flex;gap:8px;margin:10px 0 4px}.searchbox input{flex:1;border-radius:14px;border:0;background:#e3e4ea;padding:12px 14px}.searchbox button{margin:0}
+.secnav.three{grid-template-columns:repeat(3,1fr);margin-bottom:8px}

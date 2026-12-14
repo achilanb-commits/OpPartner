@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.4.0.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.5.0.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -35,7 +35,7 @@ was written. Requirements that live only there are not in this list yet.
 | R-23 | Coordinator approves or rejects a registration | VERIFIED | Check "approval starts 90 days" |
 | R-24 | Customer the Company already knew is marked "Company" and earns the referrer rate | IMPLEMENTED_UNVERIFIED | No check yet |
 | R-25 | 90 days of ownership; released automatically afterwards | VERIFIED | Check "ownership is released automatically after it ends" |
-| R-26 | 30-day extensions, only during contract negotiation | VERIFIED | Checks "extension refused before negotiation", "30-day extension during negotiation" |
+| R-26 | 30-day extensions, as Policy 5.6: only when a meeting is logged and a demo, price offer or contract negotiation was logged in the last 30 days | VERIFIED | v0.5.0. Checks "extension refused without a logged meeting and recent progress", "a stage change alone does not earn an extension", "30-day extension once a meeting and recent progress are logged" |
 | R-27 | White-label: market held 60 days from contract negotiation; sold on signature | VERIFIED | Checks "negotiation holds the market", "signature marks the market as sold" |
 | R-28 | Expired market hold frees the market again | IMPLEMENTED_UNVERIFIED | In `sweep`; no check yet |
 | R-29 | 30 days' wait before the same seller registers a released customer again | VERIFIED | Check "same seller must wait 30 days" |
@@ -44,7 +44,7 @@ was written. Requirements that live only there are not in this list yet.
 | R-32 | Seller sets the next follow-up date; reminded on that day inside the platform | VERIFIED | Check "follow-up reminder shows on the seller's home page" |
 | R-33 | Follow-up and ownership reminders by email | IMPLEMENTED_UNVERIFIED | Command `remind` exists; needs a mail server and a daily schedule |
 | R-34 | Short activity report form (customer, type, result, next step) | VERIFIED | Used in check for R-32 |
-| R-35 | Coordinator sees the monthly advance conditions of a young specialist | IMPLEMENTED_UNVERIFIED | Counts are shown; no check on the numbers yet |
+| R-35 | Coordinator sees the monthly advance conditions of a young specialist | VERIFIED | Part of the advance record, R-65 |
 | R-36 | Project status page with the steps up to launch; updated by staff | VERIFIED | Check "partner cannot edit the status" |
 | R-37 | Partner, the seller of the deal, coordinator and management see the status | VERIFIED | Checks "partner sees the daily status", "the seller of the deal sees it too" |
 | R-38 | Coordinator records payments received; seller sees own payments and locked rate | VERIFIED | Check "seller sees payment and commission at the locked rate" |
@@ -70,29 +70,29 @@ was written. Requirements that live only there are not in this list yet.
 | R-58 | Search at the top of the home page: by typing a name you reach a customer, signed partner, person or file directly (proposed to the owner, who approved it 14 Dec) | VERIFIED | v0.4.0. Checks "search finds a seller's own customers and never another seller's", "people are searchable by staff only" |
 
 ### Gap check of 14 Dec: site against the Sales Network Policy (SN-01) and the coordinator's job description
-Asked for by the owner. Lines R-59 to R-64 were plain Policy rules and were closed in v0.4.0. Lines R-65 to R-77 are open and wait for the owner's order of work.
+Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the owner said "continue": R-62, R-66, R-70, R-71 and R-74 were closed, R-65 and R-69 partly. Still open: R-67, R-68, R-72, R-73, R-75, R-76.
 
 | ID | Requirement | Status | Evidence, or what is missing |
 | --- | --- | --- | --- |
 | R-59 | Register entry holds country, website, contact person's role and date of first contact (Policy 5.2) | VERIFIED | v0.4.0. Check "the entry holds country, website, contact role and first contact" |
 | R-60 | Rejecting a registration, or marking it "Company", needs a written reason that the seller can see (Policy 5.3, 5.7) | VERIFIED | v0.4.0. Checks "rejecting a registration needs a written reason", "the seller sees the reason" |
 | R-61 | Before approaching a customer a seller can ask whether it is free; answer "free", "owned" or "Company", never the owner's name (Policy 5.14) | VERIFIED | v0.4.0, inside Search, exact company name only. Checks "a seller can ask whether a company is free...", "an unregistered company is reported as free" |
-| R-62 | Nobody registers a white-label customer for a Sold market; for a market under negotiation the seller is told so (Policy 6.3, 6.5) | PARTIAL | Sold market: check "white-label customer for a sold market is not registered". The "under negotiation" notice is built but has no check |
+| R-62 | Nobody registers a white-label customer for a Sold market; for a market under negotiation the seller is told so (Policy 6.3, 6.5) | VERIFIED | Checks "white-label customer for a sold market is not registered", "seller is told when the market is under negotiation" |
 | R-63 | A sales pack is: introduction, video, questions and answers, demo, pricing, reference customer (Policy 12.2); the have/missing list follows this | VERIFIED | v0.4.0. Checks "product page lists the six parts of a sales pack...", "a part of the pack turns to 'have'..." |
 | R-64 | The coordinator sets each person's data room access; rate groups stay with management (Policy 13.1) | VERIFIED | v0.4.0. Check "coordinator sets data room access; the rate group stays with management" |
-| R-65 | Advance of a young specialist (Policy 9): record of each month's gate decision by the coordinator, management's approval, advance paid, balance still to set off, closing date at the end of month 6, and the 12-month protection after full repayment | NOT_IMPLEMENTED | Only the activity counts are shown (R-35). No decision, payment, balance or closing-date handling. PRD 4 promised the specialist sees the advance balance |
-| R-66 | Role in the deal, seller or referrer, entered at registration and confirmed by the coordinator at signature; a seller who only introduces earns the referrer rate (Policy 7.3) | NOT_IMPLEMENTED | Rate is locked from the person's rate group only |
+| R-65 | Advance of a young specialist (Policy 9): each month's gate figures, the coordinator's recorded decision, management's approval and payment (capped at 1,000 a month, months 1 to 3), total paid, what is still to set off, closing date at the end of month 6, and closing the file | PARTIAL | v0.5.0. Seven checks, from "no advance is paid before the coordinator has recorded the gate decision" to "closing with an open balance releases the customers that have not signed". Missing: the set-off uses the indicative commission, not an approved statement (P2-01); the 12-month protection after full repayment (9.9) is only stated on screen, not enforced; no "illness or holidays" exception (9.5) |
+| R-66 | Role in the deal, seller or referrer, entered at registration and confirmed by the coordinator; a seller who only introduces earns the referrer rate (Policy 7.3) | VERIFIED | v0.5.0. Checks "a seller who only introduces gets the referrer rate for that deal", "coordinator confirms the role; the rate follows..." |
 | R-67 | Shared deals: two participants share one customer and one commission; the coordinator records the split (Policy 5.12) | NOT_IMPLEMENTED | |
 | R-68 | Ownership disputes: decision with written reasons within 5 business days, appeal to management within 10 (Policy 5.13) | NOT_IMPLEMENTED | Free notes on the customer only; no dispute record or deadlines |
-| R-69 | Refunds and chargebacks reverse the commission (Policy 8.6) | NOT_IMPLEMENTED | A payment cannot be marked refunded |
-| R-70 | Extension exactly as Policy 5.6: needs a logged meeting and a demo, price offer or contract negotiation logged in the last 30 days | PARTIAL | Today: only allowed at stage "Contract negotiation", without the 30-day test |
-| R-71 | Files marked "Customer-ready" may be given to customers; everything else is for the participant only (Policy 12.3) | NOT_IMPLEMENTED | Only the "Internal" mark exists |
+| R-69 | Refunds and chargebacks reverse the commission (Policy 8.6) | PARTIAL | v0.5.0: staff mark a payment refunded and its commission shows as reversed (check "a refunded payment reverses its commission; only staff can mark it"). Deducting it from the next payments belongs to the statement (P2-01) |
+| R-70 | Extension exactly as Policy 5.6 | VERIFIED | Same as R-26 |
+| R-71 | Files marked "Customer-ready" may be given to customers; everything else is for the participant only (Policy 12.3) | VERIFIED | v0.5.0. Check "files can be marked customer-ready" |
 | R-72 | Commission window: recurring commission stops 24 months after the customer's first payment (Policy 7.2, 5.10) | NOT_IMPLEMENTED | The indicative figure does not stop after 24 months. Belongs with the statement (P2-01) |
 | R-73 | Onboarding checks by the coordinator are recorded: sanctions and exclusion check, conflict of interest, contract type (Tools SN-05, form part 5) | NOT_IMPLEMENTED | The person's own declaration is recorded; the coordinator's checks are not |
-| R-74 | Coordinator's weekly summary for management (new registrations, deals, delays, payments due, problems) and a view of who has not reported this week (job description) | NOT_IMPLEMENTED | Reports exist; no summary and no "missing reports" view |
+| R-74 | Coordinator's weekly summary for management (new registrations, newly signed, payments, registrations waiting, ownership ending, project steps without news for two weeks) and who has not reported (job description) | VERIFIED | v0.5.0, under Tools. Check "weekly summary: new registrations, payments and who has not reported; staff only" |
 | R-75 | Transition participants: notice period dates and last working day on record; customers stay with them after the last day if they sign Contract A (Policy 10.2, Contract B Part 2) | NOT_IMPLEMENTED | Dates are not stored |
 | R-76 | Smaller powers: management extends a market hold once by up to 30 days (6.6); coordinator may raise the 30-customer limit (5.9) and allow earlier re-registration (5.8) | NOT_IMPLEMENTED | No buttons for these |
-| R-77 | Introducer bonus: who introduced a seller is on record and visible; the 1% for 12 months is calculated (Policy 7.5, Schedule A) | PARTIAL | The introducer is stored at invitation but not shown; calculation is P2-02 |
+| R-77 | Introducer bonus: who introduced a seller is on record and visible; the 1% for 12 months is calculated (Policy 7.5, Schedule A) | PARTIAL | The introducer is stored at invitation and shown on the person's page (no check). Calculation is P2-02 |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -116,5 +116,5 @@ Asked for by the owner. Lines R-59 to R-64 were plain Policy rules and were clos
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.4.0 (Phase 1, 77 lines)
-VERIFIED 44 · IMPLEMENTED_UNVERIFIED 7 · PARTIAL 9 · NOT_IMPLEMENTED 14 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.5.0 (Phase 1, 77 lines)
+VERIFIED 50 · IMPLEMENTED_UNVERIFIED 6 · PARTIAL 9 · NOT_IMPLEMENTED 9 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.

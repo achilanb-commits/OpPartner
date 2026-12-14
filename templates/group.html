@@ -3,6 +3,7 @@
 <div class="card">{% for p in rows %}<a class="line" href="{{url_for('person',i=p.id)}}"><span class="avatar">{{(p.name or p.email)[:1]|upper}}</span><b>{{p.name or p.email}}</b>
 <span class="mut">{% if role in ('employee','seller','specialist') %}{{counts[p.id]}} {{t('Customers')}} · {% endif %}{{(p.products or '').split(',')|select|list|length}} {{t('Products')}}</span>{{m.st(p.status)}}</a>{% else %}<p class="mut">{{t('No one in this group yet.')}}</p>{% endfor %}</div>
 {% if role in ('admin','coordinator') %}<div class="card"><h2>{{t('Tools')}}</h2><div class="tools">
+<a href="{{url_for('summary')}}"><b>{{t('Weekly summary')}}</b></a>
 <a href="{{url_for('customers')}}">{{t('All customers')}}</a><a href="{{url_for('reports')}}">{{t('All reports')}}</a><a href="{{url_for('payments')}}">{{t('All payments')}}</a>
 <a href="{{url_for('projects')}}">{{t('All projects')}}</a><a href="{{url_for('markets')}}">{{t('Markets')}}</a><a href="{{url_for('documents')}}">{{t('All contracts')}}</a>
 {% if admin %}<a href="{{url_for('audit_log')}}">{{t('Log')}}</a><a href="{{url_for('export')}}">{{t('Export all data')}}</a>{% endif %}</div></div>{% endif %}

@@ -61,6 +61,7 @@ GROUPS = [("admin", "Management"), ("coordinator", "Coordinator"), ("employee", 
 STEP_STATUS = ["Not started", "In progress", "Done"]
 MARKET_STATUS = ["Open", "In negotiation", "Sold"]
 OWN_DAYS, EXT_DAYS, HOLD_DAYS, MAX_NO_MEETING, REREG_WAIT = 90, 30, 60, 30, 30
+ADVANCE_MAX, ADVANCE_MONTHS, CLOSING_MONTH = 1000, 3, 6           # Policy section 9
 
 SCHEMA = """
 create table if not exists users(id integer primary key, email text unique, name text, pw_hash text,
@@ -91,6 +92,8 @@ create table if not exists payments(id integer primary key, customer_id integer,
  date text, kind text, recorded_by integer, ts text);
 create table if not exists markets(country text primary key, status text, customer_id integer, hold_until text, note text);
 create table if not exists meta(k text primary key, v text);
+create table if not exists advances(id integer primary key, user_id integer, month integer, gate_met integer, note text,
+ decided_by integer, decided_ts text, approved_by integer, approved_ts text, amount real, paid_date text, unique(user_id, month));
 """
 
 # ---------- helpers ----------
@@ -122,7 +125,8 @@ def init_db():
             if col not in [r[1] for r in db().execute(f"pragma table_info({table})")]:
                 db().execute(f"alter table {table} add column {col} text")
         add_col("projects", "product"); add_col("projects", "requests"); add_col("steps", "section")
-        for col in ("country", "website", "contact_role", "first_contact", "decision_note"): add_col("customers", col)
+        for col in ("country", "website", "contact_role", "first_contact", "decision_note", "role", "stage_ts"): add_col("customers", col)
+        add_col("payments", "refunded"); add_col("library", "customer_ready"); add_col("users", "closed_on")
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -184,8 +188,8 @@ def norm_company(s):
     s = re.sub(r"\b(gmbh|inc|ltd|llc|ag|co|corp|limited|company|fze|fzco|sarl|bv)\b\.?", " ", s.lower())
     return re.sub(r"[\W_]+", "", s)
 
-def current_rate(group):
-    return q1("select * from rates where rate_group=? and effective<=? order by effective desc,id desc limit 1", group, today())
+def current_rate(group, day=None):
+    return q1("select * from rates where rate_group=? and effective<=? order by effective desc,id desc limit 1", group, (day or today())[:10])
 
 def sweep():
     """Daily: release expired ownership, free expired market holds."""
@@ -373,6 +377,67 @@ def progress(pid):
     return dict(done=len([x for x in st if x["status"] == "Done"]), total=len(st),
                 now=next((x["name"] for x in st if x["status"] == "In progress"), None))
 
+# ---------- advance of a young specialist (Policy section 9, R-65) ----------
+def advance_view(u):
+    """Months 1 to 3 with gate figures, the coordinator's decision, management's approval and payment; totals; closing date."""
+    if u["role"] != "specialist" or not u["start_date"]: return None
+    gs = {x["month"]: x for x in gates(u)}
+    recs = {r["month"]: r for r in q("select * from advances where user_id=?", u["id"])}
+    months = [dict(gs[m], rec=recs.get(m)) for m in range(1, ADVANCE_MONTHS + 1)]
+    paid = sum(r["amount"] or 0 for r in recs.values() if r["paid_date"])
+    earned = q1("select coalesce(sum(p.amount * (case when p.kind='One-time' then c.rate_one else c.rate_rec end) / 100.0),0) n "
+                "from payments p join customers c on c.id=p.customer_id where c.seller_id=? and p.refunded is null", u["id"])["n"]
+    closing = add_months(dt.date.fromisoformat(u["start_date"]), CLOSING_MONTH).isoformat()
+    return dict(months=months, paid=paid, earned=earned, open=max(0.0, paid - earned), closing=closing, closed=u["closed_on"],
+                unsigned=q1("select count(*) n from customers where seller_id=? and status='approved' and stage not in ('Signed','Paid')", u["id"])["n"])
+
+@app.route("/people/<int:i>/advance", methods=["POST"])
+@need("admin", "coordinator")
+def advance(i):
+    u = q1("select * from users where id=? and role='specialist'", i)
+    if not u: abort(404)
+    fm = request.form; a = fm.get("action"); m = int(fm.get("month") or 0)
+    view = advance_view(u); info = next((x for x in (view["months"] if view else []) if x["month"] == m), None)
+    rec = info["rec"] if info else None
+    if a == "decide" and info and info["over"] and not (rec and rec["approved_ts"]):
+        met = 1 if fm.get("gate") == "met" else 0
+        ex("insert into advances(user_id,month,gate_met,note,decided_by,decided_ts) values(?,?,?,?,?,?) on conflict(user_id,month) do update set "
+           "gate_met=excluded.gate_met,note=excluded.note,decided_by=excluded.decided_by,decided_ts=excluded.decided_ts",
+           i, m, met, fm.get("note", "").strip(), g.user["id"], now())
+        audit("advance gate decided", f'{u["email"]} month {m}: {"met" if met else "not met"}')
+    elif a == "pay" and admin() and rec and rec["gate_met"] and not rec["paid_date"]:
+        amount = min(float(fm.get("amount") or 0), ADVANCE_MAX)
+        if amount <= 0: flash(t("Please enter the amount."))
+        else:
+            ex("update advances set approved_by=?,approved_ts=?,amount=?,paid_date=? where id=?", g.user["id"], now(), amount, fm.get("date") or today(), rec["id"])
+            audit("advance approved and paid", f'{u["email"]} month {m}: {amount}')
+    elif a == "close" and admin() and view and not u["closed_on"] and view["closing"] <= today():
+        if view["open"] > 0:              # 9.8(b): unsigned customers are released; the open balance is forgiven
+            ex("update customers set status='released',released_on=? where seller_id=? and status='approved' and stage not in ('Signed','Paid')", today(), i)
+        ex("update users set closed_on=? where id=?", today(), i)
+        audit("advance file closed", f'{u["email"]}: open balance {view["open"]:.2f}')
+    else: flash(t("This step is not possible yet."))
+    return redirect(url_for("person", i=i))
+
+# ---------- weekly summary for management (coordinator's job description, R-74) ----------
+@app.route("/summary")
+@need("admin", "coordinator")
+def summary():
+    since = plus(-7); base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where "
+    quiet = []
+    for u in q("select * from users where active=1 and role in ('employee','seller','specialist') order by name"):
+        last = q1("select max(date(ts)) d from reports where user_id=?", u["id"])["d"]
+        limit = plus(-14) if u["role"] == "seller" else since         # commission-only sellers: two weeks
+        if not last or last < limit: quiet.append(dict(id=u["id"], name=u["name"], role=u["role"], last=last))
+    return render_template("summary.html", since=since, quiet=quiet,
+        new=q(base + "date(c.ts)>=? order by c.ts desc", since),
+        signed=q(base + "c.stage in ('Signed','Paid') and date(c.stage_ts)>=? order by c.stage_ts desc", since),
+        pending=q(base + "c.status='pending' order by c.ts"),
+        ending=q(base + "c.status='approved' and c.stage not in ('Signed','Paid') and c.owner_until<=? order by c.owner_until", plus(10)),
+        pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where p.date>=? order by p.date desc", since),
+        stuck=q("select s.name,s.updated,s.note,p.id pid,p.name pname from steps s join projects p on p.id=s.project_id "
+                "where s.status='In progress' and date(s.updated)<=? order by s.updated", plus(-14)))
+
 # ---------- search (R-58) ----------
 @app.route("/search")
 @need()
@@ -409,7 +474,7 @@ def group(role):
 def me():
     uid = g.user["id"]
     n = lambda sql: q1(sql, uid)["n"]
-    return render_template("me.html", gates=gates(g.user) if g.user["role"] == "specialist" else None,
+    return render_template("me.html", gates=gates(g.user) if g.user["role"] == "specialist" else None, adv=advance_view(g.user),
         nc=n("select count(*) n from customers where seller_id=? and status in ('pending','approved','company')"),
         nr=n("select count(*) n from reports where user_id=?"),
         np=n("select count(*) n from payments p join customers c on c.id=p.customer_id where c.seller_id=?"),
@@ -444,9 +509,10 @@ def library_new():
     name, stored = save_file(fs)
     rep = fm.get("replaces") or None
     if rep: ex("update library set current=0 where id=?", rep)
-    ex("insert into library(title,product,category,audience,language,internal,filename,stored,replaces,ts,uploaded_by)"
-       " values(?,?,?,?,?,?,?,?,?,?,?)", fm["title"], fm["product"], fm["category"], fm["audience"], fm["language"],
-       1 if fm.get("internal") else 0, name, stored, rep, now(), g.user["id"])
+    ex("insert into library(title,product,category,audience,language,internal,filename,stored,replaces,ts,uploaded_by,customer_ready)"
+       " values(?,?,?,?,?,?,?,?,?,?,?,?)", fm["title"], fm["product"], fm["category"], fm["audience"], fm["language"],
+       1 if fm.get("internal") else 0, name, stored, rep, now(), g.user["id"],
+       "1" if fm.get("customer_ready") and not fm.get("internal") else None)
     audit("library upload", fm["title"]); flash(t("Saved.")); return redirect(url_for("library"))
 
 @app.route("/library/<int:i>")
@@ -545,7 +611,8 @@ def person(i):
                            custs=q("select * from customers where seller_id=? order by ts desc", i),
                            reps=q("select r.*,c.company from reports r left join customers c on c.id=r.customer_id where r.user_id=? order by r.ts desc limit 20", i),
                            pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where c.seller_id=? order by p.date desc", i),
-                           projs=[r for r in visible_projects() if r["partner_id"] == i],
+                           projs=[r for r in visible_projects() if r["partner_id"] == i], adv=advance_view(u),
+                           introducer=q1("select name from users where id=?", u["introduced_by"]) if u["introduced_by"] else None,
                            gates=gates(u) if u["role"] == "specialist" else None, PRODUCTS=PRODUCTS,
                            RATE_GROUPS=RATE_GROUPS, DOC_KINDS=DOC_KINDS)
 
@@ -627,11 +694,12 @@ def customers():
         elif idle >= MAX_NO_MEETING: flash(t("You have 30 registered customers without a meeting. Log meetings or release some first."))
         else:
             grp = seller["rate_group"] or ("employee" if seller["role"] == "employee" else "seller")
-            r = current_rate(grp)
+            role = "referrer" if fm.get("role") == "referrer" else "seller"
+            r = deal_rate(grp, role, today())
             ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,rate_one,rate_rec,rate_group,"
-               "country,website,contact_role,first_contact) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), uid, fm["company"].strip(), n,
-               fm.get("contact", ""), fm["product"], mk, fm.get("source", ""), r["one_time"], r["recurring"], grp,
-               fm.get("country", ""), fm.get("website", ""), fm.get("contact_role", ""), fm.get("first_contact") or None)
+               "country,website,contact_role,first_contact,role,stage_ts) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), uid,
+               fm["company"].strip(), n, fm.get("contact", ""), fm["product"], mk, fm.get("source", ""), r[0], r[1], grp,
+               fm.get("country", ""), fm.get("website", ""), fm.get("contact_role", ""), fm.get("first_contact") or None, role, now())
             flash(t("Registered. The coordinator will confirm within 3 working days."))
             if mrow and mrow["status"] == "In negotiation":
                 flash(t("Note: this market is under negotiation with another customer until {date}.", date=mrow["hold_until"] or "-"))
@@ -640,8 +708,15 @@ def customers():
     rows = q(base + " order by c.ts desc") if staff() else q(base + " where c.seller_id=? order by c.ts desc", g.user["id"])
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
-    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, mine=[p for p in my_products() if p != "Original Pictures"],
+    return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
                            sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist')") if staff() else [])
+
+def deal_rate(group, role, day):
+    """Rate for a deal (Policy 7.3): own group's rate, or the referrer rate when the person only introduced, whichever is lower."""
+    own = current_rate(group, day); out = (own["one_time"], own["recurring"])
+    if role == "referrer":
+        ref = current_rate("referrer", day); out = (min(out[0], ref["one_time"]), min(out[1], ref["recurring"]))
+    return out
 
 @app.route("/customers/<int:i>", methods=["GET", "POST"])
 @need("admin", "coordinator", "employee", "seller", "specialist")
@@ -651,7 +726,7 @@ def customer(i):
     if request.method == "POST":
         fm = request.form; a = fm.get("action")
         if a == "stage" and fm.get("stage") in STAGES and c["status"] in ("approved", "company"):
-            ex("update customers set stage=? where id=?", fm["stage"], i)
+            ex("update customers set stage=?,stage_ts=? where id=?", fm["stage"], now(), i)
             if c["product"] == "White-label AI" and c["market"]:
                 if fm["stage"] == "Contract negotiation":
                     m = q1("select * from markets where country=?", c["market"])
@@ -679,8 +754,15 @@ def customer(i):
         elif staff() and a == "reject" and c["status"] == "pending":
             ex("update customers set status='rejected',decided_by=?,decision_note=? where id=?", g.user["id"], fm["reason"].strip(), i)
             audit("registration rejected", c["company"])
+        elif staff() and a == "role" and fm.get("role") in ("seller", "referrer") and c["status"] in ("approved", "pending"):
+            r = deal_rate(c["rate_group"] if c["rate_group"] != "referrer" else "seller", fm["role"], c["ts"])
+            ex("update customers set role=?,rate_one=?,rate_rec=? where id=?", fm["role"], r[0], r[1], i)
+            audit("role in the deal set", f'{c["company"]}: {fm["role"]}')
         elif staff() and a == "extend" and c["status"] == "approved":
-            if c["stage"] != "Contract negotiation": flash(t("Extension is only possible during contract negotiation."))
+            met = q1("select 1 from reports where customer_id=? and kind='Meeting'", i)
+            recent = q1("select 1 from reports where customer_id=? and kind in ('Demo','Price offer','Contract negotiation') and date(ts)>=?", i, plus(-30))
+            if not (met and recent):          # Policy 5.6
+                flash(t("Extension needs a logged meeting and a demo, price offer or contract negotiation logged in the last 30 days."))
             else:
                 ex("update customers set owner_until=?,extensions=extensions+1 where id=?", plus(EXT_DAYS, max(c["owner_until"], today())), i)
                 audit("ownership extended", c["company"])
@@ -782,6 +864,10 @@ def payments():
     if request.method == "POST":
         if not staff(): abort(403)
         fm = request.form
+        if fm.get("action") == "refund":
+            ex("update payments set refunded=? where id=? and refunded is null", fm.get("date") or today(), int(fm["payment_id"]))
+            audit("payment marked refunded", f'payment {fm["payment_id"]}'); flash(t("Marked as refunded. The commission on it is reversed."))
+            return redirect(url_for("payments"))
         ex("insert into payments(customer_id,amount,currency,date,kind,recorded_by,ts) values(?,?,?,?,?,?,?)",
            int(fm["customer_id"]), float(fm["amount"]), fm.get("currency", "USD"), fm.get("date") or today(),
            fm["kind"], g.user["id"], now())
@@ -874,8 +960,8 @@ def seed_demo():
                            ",".join(PRODUCTS), "A", "Sampleland", "1 Sample Street", "SAMPLE-IBAN-0000", today(), now())
         def cust(seller, company, product, market, status, stage, days_left, follow):
             r = current_rate("employee" if seller == "employee" else "seller")
-            return ex("insert into customers(ts,seller_id,company,norm,contact,product,market,source,status,stage,owner_until,"
-                      "rate_one,rate_rec,rate_group,next_followup) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), ids[seller],
+            return ex("insert into customers(role,stage_ts,ts,seller_id,company,norm,contact,product,market,source,status,stage,owner_until,"
+                      "rate_one,rate_rec,rate_group,next_followup) values('seller',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", now(), now(), ids[seller],
                       company, norm_company(company), "Sample Contact", product, market, "sample data", status, stage,
                       plus(days_left) if status == "approved" else None, r["one_time"], r["recurring"], r["rate_group"],
                       plus(follow) if follow is not None else None)
@@ -910,6 +996,9 @@ def seed_demo():
         for name, st in state.items():
             ex("update steps set status=?,date=?,note=?,updated=? where project_id=? and name=?", st, today(), notes.get(name, ""), now(), pid, name)
         ex("update projects set requests=? where id=?", "Sample: wants German and Turkish in the app, and its own colours.", pid)
+        ex("update users set start_date=? where id=?", plus(-40), ids["specialist"])       # so that month 1 of the advance is over
+        ex("insert into advances(user_id,month,gate_met,note,decided_by,decided_ts) values(?,1,0,?,?,?)", ids["specialist"],
+           "Sample: too few contacts logged in weeks 1 to 4", ids["coordinator"], now())
         for k in range(6):
             ex("insert into reports(ts,user_id,customer_id,kind,result,next_step) values(?,?,?,?,?,?)", now(), ids["specialist"], None,
                "Meeting" if k % 2 else "Contact", "Sample report %d" % (k + 1), "Follow up")

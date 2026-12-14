@@ -23,6 +23,6 @@
 {% endif %}
 
 <div class="card"><h2>{{t('What we have and what is missing')}}</h2><div class="pack">{% for c,have in pack %}<span class="{{'yes' if have else 'no'}}">{{'✓' if have else '○'}} {{t(c)}}</span>{% endfor %}</div>
-{% for r in lib %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}</a>{% else %}<p class="mut">{{t('No files for this view yet.')}}</p>{% endfor %}
+{% for r in lib %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{t(r.category)}} · {{r.language|upper}} · {{r.ts[:10]}}</span>{% if r.internal %}<span class="pill bad">{{t('Internal')}}</span>{% endif %}{% if r.customer_ready %}<span class="pill ok">{{t('Customer-ready')}}</span>{% endif %}</a>{% else %}<p class="mut">{{t('No files for this view yet.')}}</p>{% endfor %}
 {% if staff %}<p><a class="btn small lite" href="{{url_for('library',product=card.name)}}">{{t('Add or replace an item')}}</a></p>{% endif %}</div>
 {% endblock %}

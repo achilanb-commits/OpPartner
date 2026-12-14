@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t('Weekly summary')}}</h1><p class="mut">{{since}} → {{today}}</p></div>
+<div class="secnav"><a href="#n"><b>{{new|length}}</b>{{t('New registrations')}}</a><a href="#s"><b>{{signed|length}}</b>{{t('Newly signed')}}</a><a href="#p"><b>{{pays|length}}</b>{{t('Payments received')}}</a><a href="#q"><b>{{quiet|length}}</b>{{t('No report')}}</a></div>
+{% macro custs(title, rows, anchor, field) %}<div class="card" id="{{anchor}}"><h2>{{t(title)}} <span class="count">{{rows|length}}</span></h2>{% for c in rows %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{c.seller}} · {{c[field][:10] if c[field] else ''}}</span>{{m.st(c.status)}}</a>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>{% endmacro %}
+{{custs('New registrations', new, 'n', 'ts')}}{{custs('Newly signed', signed, 's', 'stage_ts')}}
+<div class="card" id="p"><h2>{{t('Payments received')}} <span class="count">{{pays|length}}</span></h2>{% for x in pays %}<div class="line"><b>{{'%.2f'|format(x.amount)}} {{x.currency}}</b><span class="mut">{{x.company}} · {{x.date}} · {{t(x.kind)}}</span>{% if x.refunded %}<span class="pill bad">{{t('Refunded')}}</span>{% endif %}</div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
+{{custs('Registrations waiting for confirmation', pending, 'w', 'ts')}}{{custs('Ownership ending within 10 days', ending, 'e', 'owner_until')}}
+<div class="card"><h2>{{t('Project steps without news for two weeks')}} <span class="count">{{stuck|length}}</span></h2>{% for x in stuck %}<a class="line" href="{{url_for('project',i=x.pid)}}"><b>{{x.pname}}</b><span class="mut">{{t(x.name)}} · {{x.updated[:10]}}{% if x.note %} · {{x.note}}{% endif %}</span></a>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
+<div class="card" id="q"><h2>{{t('No report')}} <span class="count">{{quiet|length}}</span></h2><p class="mut">{{t('Staff and specialists: no report for 7 days. Commission sellers: for 14 days.')}}</p>
+{% for u in quiet %}<a class="line" href="{{url_for('person',i=u.id)}}"><b>{{u.name}}</b><span class="mut">{{t(GROUP_NAMES[u.role])}} · {{u.last or t('never')}}</span></a>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
+{% endblock %}

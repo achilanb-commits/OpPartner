@@ -8,6 +8,7 @@
 <div><label>{{t('Role of the contact person')}}</label><input name="contact_role"></div>
 <div><label>{{t('How did the contact come about?')}}</label><input name="source"></div>
 <div><label>{{t('Date of first contact')}}</label><input type="date" name="first_contact"></div>
+{% if can_refer %}<div><label>{{t('My role in this deal')}}</label><select name="role"><option value="seller">{{t('I do the sales work')}}</option><option value="referrer">{{t('I only make the introduction')}}</option></select></div>{% endif %}
 {% if staff %}<div><label>{{t('Seller')}}</label><select name="seller_id">{% for s in sellers %}<option value="{{s.id}}">{{s.name}}</option>{% endfor %}</select></div>{% endif %}</div>
 <button>{{t('Register')}}</button><p class="mut">{{t('The time of registration is set by the system and cannot be changed.')}}</p></form></details>
 <div class="card scroll"><table><tr><th>{{t('Company')}}</th><th>{{t('Product')}}</th><th>{{t('Stage')}}</th><th>{{t('Status')}}</th><th>{{t('Owned until')}}</th><th>{{t('Next follow-up')}}</th>{% if staff %}<th>{{t('Seller')}}</th>{% endif %}</tr>

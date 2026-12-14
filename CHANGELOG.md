@@ -2,6 +2,17 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.5.0 (14 Dec 2026)
+Gaps from the check against the Policy, second batch:
+- Advance record for young specialists (R-65): gate figures per month, the coordinator's decision, management's
+  approval and payment (capped at 1,000), totals, closing date, closing the file. The specialist sees it under "My work".
+- Weekly summary for management, with a list of who has not reported (R-74).
+- Role in the deal: seller or referrer, with the matching rate (R-66).
+- Extensions follow Policy 5.6 exactly: a logged meeting plus recent logged progress (R-26, R-70).
+- Refunded payments reverse their commission (R-69, first part).
+- Files can be marked "Customer-ready" (R-71). Sellers are told when a market is under negotiation (R-62).
+- A person's page shows who introduced them (R-77).
+
 ## v0.4.0 (14 Dec 2026)
 - Search on the home page (R-58): customers, signed partners, people (staff only) and files. For sellers it also
   answers "is this company free?" with free, owned or Company, never with a name (R-61).

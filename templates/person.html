@@ -2,7 +2,7 @@
 <div class="card">{{m.st(p.status)}} <span class="mut">{{t(ROLE_NAMES[p.role])}} · {{t('Contract')}} {{p.contract_type}} · {{p.email}}</span>
 <div class="grid"><div><label>{{t('Address')}}</label>{{p.address or '-'}}</div><div><label>{{t('Country of residence')}}</label>{{p.country or '-'}}</div>
 <div><label>{{t('Phone')}}</label>{{p.phone or '-'}}</div><div><label>{{t('Bank account')}}</label>{{p.bank or '-'}}</div><div><label>{{t('Tax number')}}</label>{{p.tax or '-'}}</div>
-<div><label>{{t('Start')}} / {{t('End')}}</label>{{p.start_date or '-'}} / {{p.end_date or '-'}}</div></div>
+<div><label>{{t('Start')}} / {{t('End')}}</label>{{p.start_date or '-'}} / {{p.end_date or '-'}}</div>{% if introducer %}<div><label>{{t('Introduced by (employee)')}}</label>{{introducer.name}}</div>{% endif %}</div>
 {% if p.status=='submitted' and admin %}<form method="post">{{m.tok()}}<button name="action" value="approve">{{t('Approve')}}</button></form>{% endif %}
 {% if p.status=='submitted' and not admin %}<p class="mut">{{t('Waiting for management approval.')}}</p>{% endif %}
 {% if p.status=='awaiting_signature' %}<form method="post" class="row">{{m.tok()}}<div><label>{{t('Start')}}</label><input type="date" name="start" value="{{today}}"></div><button name="action" value="activate">{{t('Contract is signed: open access')}}</button></form>{% endif %}
@@ -12,7 +12,8 @@
 <div class="grid"><div {{'hidden' if not admin}}><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if p.rate_group==r}}>{{t(r)}}</option>{% endfor %}</select></div>
 <div><label>{{t('Language')}}</label><select name="lang">{% for k,v in LANGS.items() %}<option value="{{k}}" {{'selected' if p.lang==k}}>{{v}}</option>{% endfor %}</select></div></div>
 <button name="action" value="edit">{{t('Save')}}</button></form></details>{% endif %}
-{% if gates is not none %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th><th></th></tr>
+{% call m.advance(adv, p, true) %}{{m.tok()}}{% endcall %}
+{% if gates is not none and not adv %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th><th></th></tr>
 {% for x in gates %}<tr><td>{{x.month}}<br><span class="mut">{{x.start}} → {{x.end}}</span></td><td>{{x.weeks|join(' / ')}}</td><td>{{x.meetings}}</td><td>{{x.prospects}}</td><td>{{x.nego}}</td><td><span class="pill {{'ok' if x.met else 'bad'}}">{{t('Met') if x.met else t('Not met')}}</span></td></tr>{% endfor %}</table></div>{% endif %}
 {% if p.role in ('employee','seller','specialist') %}
 <div class="card"><h2>{{t('Customers')}} <span class="count">{{custs|length}}</span></h2>{% for c in custs %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{t(c.stage)}}</span>{{m.st(c.status)}}</a>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}</div>
