@@ -176,7 +176,9 @@ def _before():
         g.user = q1("select * from users where id=? and active=1", session["uid"])
         if not g.user: session.clear()
     if request.method == "POST" and request.form.get("csrf") != session.get("csrf"):
-        abort(400)
+        # stale page (for example after the browser's back button): reload it instead of showing an error
+        flash(t("The page was out of date. Please try again."))
+        return redirect(request.path)
     sweep()
 
 @app.context_processor
@@ -223,9 +225,9 @@ def login():
             ex("update users set otp_hash=?,otp_exp=?,otp_tries=0,fails=0 where id=?", generate_password_hash(code),
                (dt.datetime.utcnow() + dt.timedelta(minutes=10)).isoformat(), u["id"])
             send_mail(u["email"], f"{SITE}: login code", f"Your login code is {code}. It is valid for 10 minutes.")
-            keep = session.get("lang"); session.clear(); session["pending"] = u["id"]
-            if keep: session["lang"] = keep
-            if DEV: flash("DEV code: " + code)
+            keep = {k: session[k] for k in ("lang", "csrf") if k in session}
+            session.clear(); session.update(keep); session["pending"] = u["id"]
+            if DEV: session["dev_code"] = code      # test sites only: the code is filled in on the next page
             return redirect(url_for("verify"))
         if u:
             f = u["fails"] + 1
@@ -244,11 +246,11 @@ def verify():
               and check_password_hash(u["otp_hash"], request.form.get("code", "").strip()))
         if ok:
             ex("update users set otp_hash=null where id=?", uid)
-            session.pop("pending"); session["uid"] = uid; session.permanent = True
+            session.pop("pending"); session.pop("dev_code", None); session["uid"] = uid; session.permanent = True
             g.user = u; audit("login"); return redirect(url_for("home"))
         if u: ex("update users set otp_tries=otp_tries+1 where id=?", uid)
         flash(t("Wrong or expired code."))
-    return render_template("verify.html")
+    return render_template("verify.html", dev_code=session.get("dev_code", "") if DEV else "")
 
 @app.route("/logout")
 def logout():

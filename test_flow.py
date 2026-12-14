@@ -25,14 +25,15 @@ class U:
         return s.c.post(url, data=data, follow_redirects=True, content_type="multipart/form-data" if files else None)
     def login(s, email, pw):
         r = s.post("/login", email=email, password=pw)
-        m = re.search(r"DEV code: (\d{6})", r.get_data(as_text=True))
+        m = re.search(r'name="code" value="(\d{6})"', r.get_data(as_text=True))
         if not m: return False
         r = s.post("/verify", code=m.group(1)); return r.status_code == 200 and "Sign in" not in r.get_data(as_text=True)
     def get(s, url): return s.c.get(url, follow_redirects=True)
 
 boss = U(); check(not boss.login("boss@example.com", "wrong-password"), "wrong password is refused")
 check(boss.login("boss@example.com", "correct-horse-1"), "admin signs in with password and emailed code")
-check(boss.c.post("/rates", data={"rate_group": "seller"}).status_code == 400, "form without security token is refused")
+r0 = boss.c.post("/rates", data={"rate_group": "seller", "one_time": "1", "recurring": "1"})
+with A.app.app_context(): check(r0.status_code == 302 and A.q1("select count(*) from rates")[0] == 3, "form without security token changes nothing")
 
 def invite(email, role, grp, products):
     r = boss.post("/people", email=email, name=email.split("@")[0], role=role, rate_group=grp, contract_type="A", lang="en", products=products)
