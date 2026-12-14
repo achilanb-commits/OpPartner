@@ -2,6 +2,10 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.5 (14 Dec 2026)
+- Search fix (R-83): a product name now finds the product, its customers, partners and files, whether typed with a
+  space, a hyphen or in Persian. Before, "white label" found nothing. 96 checks pass.
+
 ## v0.6.4 (14 Dec 2026)
 - `HANDOFF.md`: note for the technical owner on what this is, what production still needs, and how to bring it up.
   No change to the site itself.

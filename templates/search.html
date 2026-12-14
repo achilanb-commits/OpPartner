@@ -4,9 +4,10 @@
 {% if term|length >= 2 %}
 {% if free is not none %}<div class="card"><h2>{{t('Is this customer free?')}}</h2>{% if free %}{% for prod,st in free %}<div class="line"><b>{{prod}}</b><span class="pill bad">{{t(st)}}</span>{% if st=='owned' %}<a class="mut" href="{{url_for('disputes',company=term,product=prod)}}">{{t('Raise a dispute')}} ›</a>{% endif %}</div>{% endfor %}
 {% else %}<p><span class="pill ok">{{t('free')}}</span> {{t('Nobody else has registered a company with exactly this name.')}}</p>{% endif %}</div>{% endif %}
+{% if products %}<div class="card"><h2>{{t('Products')}}</h2>{% for p in products %}<a class="line" href="{{url_for('product',slug=p.slug)}}"><b>{{p.name}}</b><span class="mut">{% if user.role!='partner' %}{{p.customers}} {{t('Customers')}} · {% endif %}{{p.projects}} {{t('Projects')}} · {{p.nfiles}} {{t('files')}} ›</span></a>{% endfor %}</div>{% endif %}
 {% if custs %}<div class="card"><h2>{{t('Customers')}}</h2>{% for c in custs %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{t(c.stage)}}{% if staff %} · {{c.seller}}{% endif %}</span>{{m.st(c.status)}}</a>{% endfor %}</div>{% endif %}
 {% if projs %}<div class="card"><h2>{{t('Signed partners')}}</h2>{% for p in projs %}<a class="line" href="{{url_for('project',i=p.id)}}"><b>{{p.company or p.name}}</b><span class="mut">{{p.product}} · {{p.partner or ''}}</span></a>{% endfor %}</div>{% endif %}
 {% if people %}<div class="card"><h2>{{t('People')}}</h2>{% for u in people %}<a class="line" href="{{url_for('person',i=u.id)}}"><b>{{u.name or u.email}}</b><span class="mut">{{t(GROUP_NAMES[u.role])}}</span>{{m.st(u.status)}}</a>{% endfor %}</div>{% endif %}
 {% if files %}<div class="card"><h2>{{t('Library')}}</h2>{% for r in files %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{r.product}} · {{t(r.category)}} · {{r.language|upper}}</span></a>{% endfor %}</div>{% endif %}
-{% if not (custs or projs or people or files) %}<p class="mut">{{t('Nothing found.')}}</p>{% endif %}
+{% if not (custs or projs or people or files or products) %}<p class="mut">{{t('Nothing found.')}}</p>{% endif %}
 {% endif %}{% endblock %}

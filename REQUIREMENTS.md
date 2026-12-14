@@ -1,7 +1,7 @@
 # Requirements and their real status
 
 One line per owner decision. Source: the owner's voice and chat sessions of 11 to 14 Dec 2026 and PRD v1.1.
-"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.3.
+"Check" names the line in `test_flow.py` that proves it. Last reviewed at v0.6.5.
 
 Context gap: earlier conversations about opdata.cc and about the Deutschtec bot were not available when this list
 was written. Requirements that live only there are not in this list yet.
@@ -98,6 +98,7 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | R-80 | Under "Signed partners" there is a "+" to add a partner whose contract was signed before this site existed (four or five such contracts exist) (owner, 14 Dec 2026) | VERIFIED | v0.6.3. Management or the coordinator enters company, market, contact and signature date; the partner gets a status page, the white-label market becomes Sold, and no commission is calculated. Check "staff add a partner whose contract was signed before the site...". Open point for the owner: whether any of these old contracts should carry commission for a seller |
 | R-81 | The language must not jump back to English while working (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. Likely cause: each update of the test site resets its data, and the language was read from the user record. Now the language chosen in the browser comes first (check "the chosen language stays when the user record is reset..."). Not yet confirmed by the owner on his phone; if the jump was the phone keyboard and not the page, this does not fix it |
 | R-82 | When management or the coordinator registers a customer, the seller is chosen in two steps: first the type of seller (our sales staff, commission sellers, specialists), then the name (owner, 14 Dec 2026) | IMPLEMENTED_UNVERIFIED | v0.6.3. The two lists are on the form (same check); the filtering of names by type runs in the browser and has no automated check. A seller who is not in the system yet is added by invitation first |
+| R-83 | Search must find things by product name, typed as people type it: "white label", "white-label", or in Persian (owner found on 14 Dec 2026 that searching "white label" returned nothing) | VERIFIED | v0.6.5. Cause: search looked only at company, contact, market and file titles, and needed the exact spelling. Now spaces, hyphens and half-spaces are ignored, each product has its Persian and common spellings, and the product itself is a result. Check "search finds a product, its customers and its files when the product is typed with a space, a hyphen or in Persian..." |
 
 ## Phase 2 (deferred by the owner, "no hurry")
 
@@ -121,5 +122,5 @@ Asked for by the owner. Lines R-59 to R-64 were closed in v0.4.0. In v0.5.0 the 
 | L-01 | Partner management after launch (sales, revenue, share, advertising) on the same site | DEFERRED_BY_OWNER |
 | L-02 | Bot joins meetings and writes the minutes into the platform | DEFERRED_BY_OWNER |
 
-## Counts at v0.6.3 (Phase 1, 82 lines)
-VERIFIED 58 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.
+## Counts at v0.6.5 (Phase 1, 83 lines)
+VERIFIED 59 · IMPLEMENTED_UNVERIFIED 8 · PARTIAL 10 · NOT_IMPLEMENTED 3 · BLOCKED 1 · OPEN_DECISION 2. Recount when lines change.

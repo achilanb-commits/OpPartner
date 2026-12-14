@@ -507,20 +507,31 @@ def summary():
                 "where s.status='In progress' and date(s.updated)<=? order by s.updated", plus(-14)))
 
 # ---------- search (R-58) ----------
+PRODUCT_WORDS = {"White-label AI": ("whitelabel", "وایت لیبل", "وایت‌لیبل"), "Counselina": ("کانسلینا", "کانسلینا حقوقی"),
+                 "AI Content Signer": ("ai signer", "ساینر", "امضای محتوا"), "StickyCapture": ("sticky capture", "استیکی کپچر"),
+                 "OP Capture SDK": ("sdk", "اس دی کی", "کپچر"), "Original Pictures": ("اورجینال پیکچرز",)}
+
+def fold(text):
+    """For matching only: lower case, no spaces, hyphens or half-spaces, Arabic and Persian letter forms made equal."""
+    return re.sub(r"[\W_]+", "", (text or "").lower().replace("ي", "ی").replace("ك", "ک"))
+
 @app.route("/search")
 @need()
 def search():
-    term = request.args.get("q", "").strip(); d = dict(term=term, custs=[], people=[], projs=[], files=[], free=None)
+    term = request.args.get("q", "").strip(); d = dict(term=term, custs=[], people=[], projs=[], files=[], products=[], free=None)
     if len(term) >= 2:
-        low = term.lower(); role = g.user["role"]
+        low = fold(term); role = g.user["role"]; hit = lambda *parts: low in fold(" ".join(x or "" for x in parts))
+        # a product can be typed in any spelling or in Persian ("white label", "وایت لیبل"): its own words are added to what is searched
+        also = lambda prod: (prod or "") + " " + " ".join(PRODUCT_WORDS.get(prod, ()))
+        d["products"] = [product_card(p) for p in my_products() if hit(also(p))]
         if role != "partner":
             base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
             rows = q(base) if staff() else q(base + " where " + mine_sql(g.user["id"]))
-            d["custs"] = [c for c in rows if low in (c["company"] + " " + (c["contact"] or "") + " " + (c["market"] or "")).lower()][:30]
+            d["custs"] = [c for c in rows if hit(c["company"], c["contact"], c["market"], c["country"], also(c["product"]))][:30]
         if staff():
-            d["people"] = [u for u in q("select * from users") if low in ((u["name"] or "") + " " + u["email"]).lower()][:30]
-        d["projs"] = [p for p in visible_projects() if low in (p["name"] + " " + (p["company"] or "") + " " + (p["partner"] or "")).lower()][:30]
-        d["files"] = [r for r in q("select * from library where current=1 order by ts desc") if lib_visible(r) and low in (r["title"] + " " + r["product"]).lower()][:30]
+            d["people"] = [u for u in q("select * from users") if hit(u["name"], u["email"])][:30]
+        d["projs"] = [p for p in visible_projects() if hit(p["name"], p["company"], p["partner"], also(p["product"]))][:30]
+        d["files"] = [r for r in q("select * from library where current=1 order by ts desc") if lib_visible(r) and hit(r["title"], also(r["product"]), r["category"], t(r["category"]))][:30]
         if sells() and len(term) >= 3:        # Policy 5.14: is this customer free? Exact company name only; never names the owner
             taken = q("select c.product,c.status from customers c where c.norm=? and not " + mine_sql(g.user["id"]) +
                       " and c.status in ('pending','approved','company')", norm_company(term))

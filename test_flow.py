@@ -253,6 +253,11 @@ keeps = 'dir="rtl"' in anna.get("/customers").get_data(as_text=True); anna.c.get
 cf = boss.get("/customers").get_data(as_text=True)
 check(keeps and 'id="stype"' in cf and re.search(r'data-role="seller">Anna<', cf) and re.search(r'data-role="specialist">Ben<', cf) and 'id="stype"' not in anna.get("/customers").get_data(as_text=True),
       "the chosen language stays when the user record is reset; staff pick the type of seller first, then the name")
+# search by product, in any spelling and in Persian (R-83)
+s1, s2, s3 = (anna.get("/search?q=" + x).get_data(as_text=True) for x in ("white label", "وایت لیبل", "WHITE-LABEL"))
+check(all('href="/product/white-label-ai"' in x and "Lead One Ltd" in x and "WL deck v2" in x for x in (s1, s2, s3)) and "Nothing found" not in s1
+      and 'href="/product/counselina"' not in anna.get("/search?q=counselina").get_data(as_text=True),
+      "search finds a product, its customers and its files when the product is typed with a space, a hyphen or in Persian; only own products")
 # a contract signed before the site existed (R-80)
 r = coord.post("/product/white-label-ai", company="Old Partner FZE", market="Oman", contact="Mr Y", signed_on="2026-03-01")
 with A.app.app_context(): op = A.q1("select * from customers where company='Old Partner FZE'"); om = A.q1("select status from markets where country='Oman'")
