@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t(GROUP_NAMES[role])}}</h1><p class="mut">{{rows|length}} {{t('People')}}</p></div>
+<div class="card">{% for p in rows %}<a class="line" href="{{url_for('person',i=p.id)}}"><span class="avatar">{{(p.name or p.email)[:1]|upper}}</span><b>{{p.name or p.email}}</b>
+<span class="mut">{% if role in ('employee','seller','specialist') %}{{counts[p.id]}} {{t('Customers')}} · {% endif %}{{(p.products or '').split(',')|select|list|length}} {{t('Products')}}</span>{{m.st(p.status)}}</a>{% else %}<p class="mut">{{t('No one in this group yet.')}}</p>{% endfor %}</div>
+{% if role in ('admin','coordinator') %}<div class="card"><h2>{{t('Tools')}}</h2><div class="tools">
+<a href="{{url_for('customers')}}">{{t('All customers')}}</a><a href="{{url_for('reports')}}">{{t('All reports')}}</a><a href="{{url_for('payments')}}">{{t('All payments')}}</a>
+<a href="{{url_for('projects')}}">{{t('All projects')}}</a><a href="{{url_for('markets')}}">{{t('Markets')}}</a><a href="{{url_for('documents')}}">{{t('All contracts')}}</a>
+{% if admin %}<a href="{{url_for('audit_log')}}">{{t('Log')}}</a><a href="{{url_for('export')}}">{{t('Export all data')}}</a>{% endif %}</div></div>{% endif %}
+{% if admin or role not in ('admin','coordinator') %}<details class="card"><summary>{{t('Invite a new person')}}</summary><form method="post" action="{{url_for('people')}}">{{m.tok()}}<input type="hidden" name="role" value="{{role}}"><div class="grid">
+<div><label>{{t('Email')}}</label><input name="email" type="email" required></div><div><label>{{t('Name')}}</label><input name="name"></div>
+<div><label>{{t('Rate group')}}</label><select name="rate_group"><option value="">-</option>{% for r in RATE_GROUPS %}<option value="{{r}}" {{'selected' if (role=='employee' and r=='employee') or (role in ('seller','specialist') and r=='seller')}}>{{t(r)}}</option>{% endfor %}</select></div>
+<div><label>{{t('Contract')}}</label><select name="contract_type"><option>A</option><option {{'selected' if role=='employee'}}>B</option><option>B + Part 2</option><option {{'selected' if role=='specialist'}}>C</option><option {{'selected' if role=='partner'}}>Partner agreement</option></select></div>
+<div><label>{{t('Language')}}</label><select name="lang">{% for k,v in LANGS.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></div>
+<div><label>{{t('Introduced by (employee)')}}</label><select name="introduced_by"><option value="">-</option>{% for e in employees %}<option value="{{e.id}}">{{e.name}}</option>{% endfor %}</select></div></div>
+<label>{{t('Products')}}</label>{% for p in PRODUCTS %}<label><input type="checkbox" name="products" value="{{p}}">{{p}}</label>{% endfor %}
+<button>{{t('Create invitation')}}</button></form></details>{% endif %}
+{% endblock %}

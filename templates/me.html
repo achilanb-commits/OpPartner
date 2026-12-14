@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t('My work')}}</h1><p class="mut">{{user.name}} · {{t(ROLE_NAMES[user.role])}}</p></div>
+<div class="tools big"><a href="{{url_for('customers')}}"><b>{{nc}}</b>{{t('Customers')}}</a><a href="{{url_for('reports')}}"><b>{{nr}}</b>{{t('Reports')}}</a>
+<a href="{{url_for('payments')}}"><b>{{np}}</b>{{t('Payments')}}</a><a href="{{url_for('documents')}}"><b>{{nd}}</b>{{t('Contracts')}}</a></div>
+{% if gates %}<div class="card scroll"><h2>{{t('Advance: monthly conditions')}}</h2><table><tr><th>{{t('Month')}}</th><th>{{t('Contacts per week (need 20)')}}</th><th>{{t('Meetings (need 4)')}}</th><th>{{t('Serious prospects (month 2: 3)')}}</th><th>{{t('In negotiation (month 3: 1)')}}</th></tr>
+{% for x in gates %}<tr><td>{{x.month}}</td><td>{{x.weeks|join(' / ')}}</td><td>{{x.meetings}}</td><td>{{x.prospects}}</td><td>{{x.nego}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

@@ -1,5 +1,20 @@
-{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{p.name}}</h1><p class="mut">{{p.company or ''}} {{p.partner or ''}}</p>
-<div class="card">{% for s in steps %}<div class="step"><span class="dot {{'d' if s.status=='Done' else 'p' if s.status=='In progress'}}"></span><div style="flex:1"><b>{{t(s.name)}}</b> · {{t(s.status)}}{% if s.date %} · {{s.date}}{% endif %}
-{% if s.note %}<br>{{s.note}}{% endif %}{% if s.updated %}<br><span class="mut">{{t('Updated')}} {{s.updated[:10]}}</span>{% endif %}
-{% if staff %}<details><summary class="mut">{{t('Update')}}</summary><form method="post" class="row">{{m.tok()}}<input type="hidden" name="step_id" value="{{s.id}}">
-<select name="status">{% for x in STEP_STATUS %}<option value="{{x}}" {{'selected' if x==s.status}}>{{t(x)}}</option>{% endfor %}</select><input type="date" name="date" value="{{s.date or ''}}"><input name="note" value="{{s.note or ''}}" placeholder="{{t('Note')}}"><button>{{t('Save')}}</button></form></details>{% endif %}</div></div>{% endfor %}</div>{% endblock %}
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<a class="back" href="{{url_for('product',slug=PM[p.product][0])+'?view=signed' if p.product in PM else url_for('home')}}">‹ {{p.product or t('Home')}}</a>
+<div class="hero"><h1>{{p.company or p.name}}</h1><p class="mut">{{p.name}}{% if p.partner %} · {{p.partner}}{% endif %}</p></div>
+<div class="card"><h2>{{t('Overall progress')}}</h2><span class="bar big"><i style="width:{{(100*done/total)|int if total else 0}}%"></i></span>
+<p class="mut">{{done}} / {{total}} {{t('steps done')}}{% if now %} · {{t('Now')}}: {{t(now)}}{% endif %}</p>
+<div class="secnav">{% for s in secs %}<a href="#s{{loop.index}}"><b>{{s.done}}/{{s.steps|length}}</b>{{t(s.name)}}</a>{% endfor %}</div></div>
+{% for s in secs %}<div class="card" id="s{{loop.index}}"><h2>{{t(s.name)}} <span class="count {{'ok' if s.done==s.steps|length and s.steps}}">{{s.done}} / {{s.steps|length}}</span></h2>
+{% for x in s.steps %}<div class="step"><span class="dot {{'d' if x.status=='Done' else 'p' if x.status=='In progress'}}"></span><div style="flex:1"><b>{{t(x.name)}}</b> <span class="mut">· {{t(x.status)}}{% if x.date %} · {{x.date}}{% endif %}</span>
+{% if x.note %}<br>{{x.note}}{% endif %}
+{% if staff %}<details><summary class="mut">{{t('Update')}}</summary><form method="post" class="row">{{m.tok()}}<input type="hidden" name="step_id" value="{{x.id}}">
+<select name="status">{% for o in STEP_STATUS %}<option value="{{o}}" {{'selected' if o==x.status}}>{{t(o)}}</option>{% endfor %}</select><input type="date" name="date" value="{{x.date or today}}"><input name="note" value="{{x.note or ''}}" placeholder="{{t('Note')}}"><button>{{t('Save')}}</button></form></details>{% endif %}</div></div>{% endfor %}
+{% if s.name=='Contract' and docs %}<h3>{{t('Contracts')}}</h3>{% for d in docs %}<a class="line" href="{{url_for('document_get',i=d.id)}}" target="_blank"><b>{{d.title}}</b><span class="mut">{{t(d.kind)}} · {{d.ts[:10]}}</span></a>{% endfor %}{% endif %}
+{% if s.name=='Payment' and pays %}<h3>{{t('Payments received')}}</h3>{% for x in pays %}<div class="line"><b>{{'%.2f'|format(x.amount)}} {{x.currency}}</b><span class="mut">{{x.date}} · {{t(x.kind)}}</span></div>{% endfor %}{% endif %}
+{% if s.name=='Technical' %}<h3>{{t('Special requests of the partner')}}</h3>{% if p.requests %}<p>{{p.requests}}</p>{% else %}<p class="mut">{{t('None.')}}</p>{% endif %}
+{% if staff %}<details><summary class="mut">{{t('Update')}}</summary><form method="post">{{m.tok()}}<input type="hidden" name="action" value="requests"><textarea name="requests">{{p.requests or ''}}</textarea><button>{{t('Save')}}</button></form></details>{% endif %}{% endif %}
+</div>{% endfor %}
+{% if staff %}<details class="card"><summary>{{t('Partner')}}: {{p.partner or '-'}}</summary><form method="post" class="row">{{m.tok()}}<input type="hidden" name="action" value="partner">
+<select name="partner_id"><option value="">-</option>{% for u in partners %}<option value="{{u.id}}" {{'selected' if u.id==p.partner_id}}>{{u.name}}</option>{% endfor %}</select><button>{{t('Save')}}</button></form>
+<p class="mut">{{t('The partner chosen here can sign in and see this page.')}}</p></details>{% endif %}
+{% endblock %}

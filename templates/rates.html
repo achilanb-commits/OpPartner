@@ -1,4 +1,10 @@
-{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<h1>{{t('Rates')}}</h1>
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}<div class="hero"><h1>{{t('Prices and commissions')}}</h1></div>
+<h2>{{t('Price lists by product')}}</h2>
+{% for p in prices %}<div class="card"><h2 style="--c:{{p.color}}">{{m.ico(p, 34)}} {{p.name}}</h2>
+{% for r in p.lists %}<a class="line" href="{{url_for('library_get',i=r.id)}}" target="_blank"><b>{{r.title}}</b><span class="mut">{{r.language|upper}} · {{t('Updated')}} {{r.ts[:10]}}</span></a>
+{% else %}<p class="mut">○ {{t('No price list yet.')}}</p>{% endfor %}
+{% if admin %}<p><a class="btn small lite" href="{{url_for('library',product=p.name,category='Price list')}}">{{t('Add or replace a price list')}}</a></p>{% endif %}</div>{% endfor %}
+<h2>{{t('Commission rates')}}</h2>
 <div class="card scroll"><table><tr><th>{{t('Group')}}</th><th>{{t('One-time')}}</th><th>{{t('Recurring (24 months)')}}</th><th>{{t('In force since')}}</th></tr>
 {% for grp in RATE_GROUPS %}{% set r=cur[grp] %}<tr><td>{{t(grp)}}</td><td>{{r.one_time}}%</td><td>{{r.recurring}}%</td><td>{{r.effective}}</td></tr>{% endfor %}</table>
 <p class="mut">{{t('Each customer keeps the rate of its registration day. Total per deal never exceeds 17% one-time and 9% recurring.')}}</p></div>

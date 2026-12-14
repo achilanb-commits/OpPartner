@@ -47,9 +47,16 @@ STAGES = ["Introduced", "Meeting held", "Demo or price offer", "Contract negotia
 STATUSES = ["pending", "approved", "company", "rejected", "released"]
 REPORT_KINDS = ["Contact", "Meeting", "Demo", "Price offer", "Contract negotiation"]
 DOC_KINDS = ["Signed contract", "Draft", "Amendment", "Company document", "Commission statement"]
-STEPS = ["Contract signed", "Payment received", "Set-up", "Build", "Testing",
-         "Submitted to App Store and Google Play", "Store approval", "Payment connection (Stripe)",
-         "Handover", "Launch"]
+# A partner's status page has four sections, each with its own items (R-56)
+SECTIONS = [("Contract", ["Draft sent", "Partner signed", "We signed", "Signed file on record"]),
+            ("Payment", ["Upfront invoice issued", "Upfront payment received", "Next payment due"]),
+            ("Administrative", ["Partner company registered", "App Store account", "Google Play account",
+                                "Stripe connected", "Logo and brand name received"]),
+            ("Technical", ["Build", "Testing", "Submitted to stores", "Store approval", "Launch"])]
+OLD_STEP_SECTION = {"Contract signed": "Contract", "Payment received": "Payment", "Set-up": "Administrative",
+                    "Payment connection (Stripe)": "Administrative"}        # projects made before v0.3.0
+GROUPS = [("admin", "Management"), ("coordinator", "Coordinator"), ("employee", "Our sales staff"),
+          ("seller", "Commission sellers"), ("specialist", "Specialists"), ("partner", "Partners")]
 STEP_STATUS = ["Not started", "In progress", "Done"]
 MARKET_STATUS = ["Open", "In negotiation", "Sold"]
 OWN_DAYS, EXT_DAYS, HOLD_DAYS, MAX_NO_MEETING, REREG_WAIT = 90, 30, 60, 30, 30
@@ -75,9 +82,10 @@ create table if not exists customers(id integer primary key, ts text, seller_id 
 create table if not exists notes(id integer primary key, customer_id integer, ts text, user_id integer, text text);
 create table if not exists reports(id integer primary key, ts text, user_id integer, customer_id integer,
  kind text, result text, next_step text);
-create table if not exists projects(id integer primary key, name text, customer_id integer, partner_id integer, ts text, product text);
+create table if not exists projects(id integer primary key, name text, customer_id integer, partner_id integer, ts text,
+ product text, requests text);
 create table if not exists steps(id integer primary key, project_id integer, idx integer, name text,
- status text default 'Not started', date text, note text, updated text);
+ status text default 'Not started', date text, note text, updated text, section text);
 create table if not exists payments(id integer primary key, customer_id integer, amount real, currency text,
  date text, kind text, recorded_by integer, ts text);
 create table if not exists markets(country text primary key, status text, customer_id integer, hold_until text, note text);
@@ -109,8 +117,13 @@ def plus(days, start=None):
 def init_db():
     with app.app_context():
         db().executescript(SCHEMA)
-        if "product" not in [r[1] for r in db().execute("pragma table_info(projects)")]:      # databases made before v0.2.0
-            db().execute("alter table projects add column product text"); db().commit()
+        def add_col(table, col):                                   # databases made by earlier versions
+            if col not in [r[1] for r in db().execute(f"pragma table_info({table})")]:
+                db().execute(f"alter table {table} add column {col} text")
+        add_col("projects", "product"); add_col("projects", "requests"); add_col("steps", "section")
+        for r in db().execute("select id,name from steps where section is null").fetchall():
+            db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
+        db().commit()
         if not q1("select 1 from rates"):
             for grp, a, b in (("seller", 15, 7), ("referrer", 7.5, 3.5), ("employee", 7.5, 3.5)):
                 ex("insert into rates(rate_group,one_time,recurring,effective,note,ts) values(?,?,?,?,?,?)",
@@ -196,24 +209,23 @@ def _before():
 
 @app.context_processor
 def _ctx():
-    u = g.user; nav = []
+    u = g.user; nav = []          # nav: (label, url); url None = a heading inside the menu
     if u:
-        r = u["role"]; nav = [("home", "Home"), ("library", "Library")]
-        if r != "partner": nav += [("customers", "Customers"), ("reports", "Reports")]
-        nav += [("projects", "Projects")]
-        if r != "partner": nav += [("payments", "Payments"), ("markets", "Markets"), ("rates", "Rates")]
-        nav += [("documents", "Contracts")]
-        if staff(): nav += [("people", "People")]
-        if admin(): nav += [("audit_log", "Log")]
-        nav += [("account", "Account")]
+        nav = [("Home", url_for("home")), ("Library", url_for("library"))]
+        if staff():
+            nav += [("People", None)] + [(label, url_for("group", role=role)) for role, label in GROUPS] + [("", None)]
+        elif u["role"] == "partner": nav += [("My contracts", url_for("documents"))]
+        else: nav += [("My work", url_for("me"))]
+        if u["role"] != "partner": nav += [("Prices and commissions", url_for("rates"))]
+        nav += [("Account", url_for("account"))]
     return dict(t=t, user=u, lang=lang(), rtl=lang() in RTL, csrf=csrf, nav=nav, staff=staff(), admin=admin(),
-                sells=sells(), SITE=SITE, PM=PRODUCT_META, LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
+                sells=sells(), SITE=SITE, PM=PRODUCT_META, GROUP_NAMES=dict(GROUPS), LANGS=LANGS, today=today(), ROLE_NAMES=ROLE_NAMES)
 
 @app.after_request
 def _after(resp):
     # keep ISO dates readable in right-to-left pages
     if lang() in RTL and resp.mimetype == "text/html" and not resp.direct_passthrough:
-        resp.set_data(re.sub(r'(?<![\w"=/-])(\d{4}-\d{2}-\d{2})(?![\w"-])', r'<bdi dir="ltr">\1</bdi>', resp.get_data(as_text=True)))
+        resp.set_data(re.sub(r'(?<![\w"=/-])(\d{4}-\d{2}-\d{2}|\d+ / \d+)(?![\w"-])', r'<bdi dir="ltr">\1</bdi>', resp.get_data(as_text=True)))
     resp.headers["X-Frame-Options"] = "DENY"; resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"
     return resp
@@ -323,29 +335,62 @@ def product_card(name):
 @app.route("/product/<slug>")
 @need()
 def product(slug):
+    """One product, two plain views (R-55): still in negotiation, and signed partners."""
     name = SLUGS.get(slug)
     if not name or name not in my_products(): abort(404)
     partner = g.user["role"] == "partner"
-    view = "partners" if partner else request.args.get("view", "sales")
-    if view not in ("sales", "partners"): view = "sales"
-    aud = ("Sales", "End users") if view == "sales" else ("Partners", "End users")
+    view = "signed" if partner else request.args.get("view", "negotiation")
+    if view not in ("negotiation", "signed"): view = "negotiation"
+    aud = ("Sales", "End users") if view == "negotiation" else ("Partners", "End users")
     lib = [r for r in q("select * from library where current=1 and product=? order by category,ts desc", name)
            if lib_visible(r) and r["audience"] in aud]
+    custs = [c for c in product_customers(name) if c["status"] in ("pending", "approved", "company")]
+    projs = {r["customer_id"]: r for r in visible_projects() if r["product"] == name and r["customer_id"]}
     d = dict(card=product_card(name), view=view, partner=partner, lib=lib,
-             pack=[(c, any(r["category"] == c for r in lib)) for c in PACK], custs=[], stages=[], projs=[], markets=[])
-    if view == "sales":
-        d["custs"] = product_customers(name)
-        live = [c for c in d["custs"] if c["status"] in ("approved", "company")]
-        d["stages"] = [(st, len([c for c in live if c["stage"] == st])) for st in STAGES]
+             pack=[(c, any(r["category"] == c for r in lib)) for c in PACK], custs=[], stages=[], signed=[], markets=[])
+    if view == "negotiation":
+        d["custs"] = [c for c in custs if c["stage"] not in ("Signed", "Paid")]
+        live = [c for c in d["custs"] if c["status"] != "pending"]
+        d["stages"] = [(st, len([c for c in live if c["stage"] == st])) for st in STAGES[:4]]
     else:
+        seen = set()
         for r in visible_projects():
             if r["product"] != name: continue
-            st = q("select status,name from steps where project_id=? order by idx", r["id"])
-            done = len([x for x in st if x["status"] == "Done"])
-            now_ = next((x["name"] for x in st if x["status"] == "In progress"), None)
-            d["projs"].append(dict(id=r["id"], name=r["name"], who=r["partner"] or r["company"] or "", done=done, total=len(st), now=now_))
-        if name == "White-label AI" and not partner: d["markets"] = q("select * from markets order by country")
+            seen.add(r["customer_id"])
+            d["signed"].append(dict(project=r["id"], name=r["company"] or r["name"], who=r["partner"] or "", **progress(r["id"])))
+        for c in custs:                                   # signed, but no status page yet
+            if c["stage"] in ("Signed", "Paid") and c["id"] not in seen:
+                d["signed"].append(dict(project=None, customer=c["id"], name=c["company"], who=c["seller"], done=0, total=0, now=None))
+        if name == "White-label AI" and not partner:
+            d["markets"] = [dict(r, project=projs[r["customer_id"]]["id"] if r["customer_id"] in projs else None)
+                            for r in q("select * from markets order by country")]
     return render_template("product.html", **d)
+
+def progress(pid):
+    st = q("select status,name from steps where project_id=? order by idx", pid)
+    return dict(done=len([x for x in st if x["status"] == "Done"]), total=len(st),
+                now=next((x["name"] for x in st if x["status"] == "In progress"), None))
+
+# ---------- people by group (R-52) ----------
+@app.route("/group/<role>")
+@need("admin", "coordinator")
+def group(role):
+    if role not in dict(GROUPS): abort(404)
+    rows = q("select * from users where role=? order by active desc,name", role)
+    counts = {r["id"]: q1("select count(*) n from customers where seller_id=? and status in ('pending','approved','company')", r["id"])["n"] for r in rows}
+    return render_template("group.html", role=role, rows=rows, counts=counts, ROLES=ROLES, RATE_GROUPS=RATE_GROUPS, PRODUCTS=PRODUCTS,
+                           employees=q("select id,name from users where role in ('employee','coordinator') and active=1"))
+
+@app.route("/me")
+@need("employee", "seller", "specialist")
+def me():
+    uid = g.user["id"]
+    n = lambda sql: q1(sql, uid)["n"]
+    return render_template("me.html", gates=gates(g.user) if g.user["role"] == "specialist" else None,
+        nc=n("select count(*) n from customers where seller_id=? and status in ('pending','approved','company')"),
+        nr=n("select count(*) n from reports where user_id=?"),
+        np=n("select count(*) n from payments p join customers c on c.id=p.customer_id where c.seller_id=?"),
+        nd=n("select count(*) n from documents where owner_id=?"))
 
 # ---------- library ----------
 def lib_visible(row):
@@ -403,7 +448,12 @@ def rates():
         return redirect(url_for("rates"))
     cur = {grp: current_rate(grp) for grp in RATE_GROUPS}
     hist = q("select r.*,u.name who from rates r left join users u on u.id=r.changed_by order by r.ts desc,r.id desc")
-    return render_template("rates.html", cur=cur, hist=hist, RATE_GROUPS=RATE_GROUPS)
+    prices = []                                   # price lists per product (R-57), newest version of each
+    for name in my_products():
+        if name == "Original Pictures": continue
+        items = [r for r in q("select * from library where current=1 and product=? and category='Price list' order by ts desc", name) if lib_visible(r)]
+        prices.append(dict(product_card(name), lists=items))
+    return render_template("rates.html", cur=cur, hist=hist, RATE_GROUPS=RATE_GROUPS, prices=prices)
 
 # ---------- people / onboarding ----------
 @app.route("/people", methods=["GET", "POST"])
@@ -422,7 +472,7 @@ def people():
             link = url_for("join", token=tok, _external=True)
             send_mail(email, f"{SITE}: invitation", f"You are invited to {SITE}. Complete your details here:\n{link}")
             audit("invite", email); flash(t("Invitation created. Link: {link}", link=link))
-        return redirect(url_for("people"))
+        return redirect(url_for("group", role=fm["role"]) if fm["role"] in ROLES else url_for("people"))
     return render_template("people.html", rows=q("select * from users order by active desc,role,name"), ROLES=ROLES,
                            RATE_GROUPS=RATE_GROUPS, PRODUCTS=PRODUCTS,
                            employees=q("select id,name from users where role in ('employee','coordinator') and active=1"))
@@ -469,6 +519,10 @@ def person(i):
         return redirect(url_for("person", i=i))
     audit("viewed personal and bank details", u["email"])
     return render_template("person.html", p=u, docs=q("select * from documents where owner_id=? order by ts desc", i),
+                           custs=q("select * from customers where seller_id=? order by ts desc", i),
+                           reps=q("select r.*,c.company from reports r left join customers c on c.id=r.customer_id where r.user_id=? order by r.ts desc limit 20", i),
+                           pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where c.seller_id=? order by p.date desc", i),
+                           projs=[r for r in visible_projects() if r["partner_id"] == i],
                            gates=gates(u) if u["role"] == "specialist" else None, PRODUCTS=PRODUCTS,
                            RATE_GROUPS=RATE_GROUPS, DOC_KINDS=DOC_KINDS)
 
@@ -630,7 +684,7 @@ def reports():
 
 # ---------- projects ----------
 def visible_projects():
-    base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,coalesce(p.product,c.product) product,c.company,c.seller_id,"
+    base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,p.requests,coalesce(p.product,c.product) product,c.company,c.seller_id,"
             "pu.name partner from projects p left join customers c on c.id=p.customer_id "
             "left join users pu on pu.id=p.partner_id")
     rows = q(base + " order by p.ts desc")
@@ -644,13 +698,21 @@ def projects():
         if not staff(): abort(403)
         fm = request.form
         prod = fm.get("product") if fm.get("product") in PRODUCTS else None
-        pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", fm["name"],
-                 fm.get("customer_id") or None, fm.get("partner_id") or None, now(), prod)
-        for k, s in enumerate(STEPS): ex("insert into steps(project_id,idx,name) values(?,?,?)", pid, k, s)
+        cust = q1("select * from customers where id=?", fm["customer_id"]) if fm.get("customer_id") else None
+        pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)",
+                 fm.get("name") or (cust["company"] if cust else "Project"), cust["id"] if cust else None,
+                 fm.get("partner_id") or None, now(), prod or (cust["product"] if cust else None))
+        new_steps(pid)
         audit("project created", fm["name"]); return redirect(url_for("project", i=pid))
     return render_template("projects.html", rows=visible_projects(), PRODUCTS=PRODUCTS,
                            custs=q("select id,company from customers where stage in ('Signed','Paid')") if staff() else [],
                            partners=q("select id,name from users where role='partner'") if staff() else [])
+
+def new_steps(pid):
+    k = 0
+    for sec, items in SECTIONS:
+        for name in items:
+            ex("insert into steps(project_id,idx,name,section) values(?,?,?,?)", pid, k, name, sec); k += 1
 
 @app.route("/projects/<int:i>", methods=["GET", "POST"])
 @need()
@@ -660,12 +722,25 @@ def project(i):
     if request.method == "POST":
         if not staff(): abort(403)
         fm = request.form
-        if fm.get("status") in STEP_STATUS:
+        if fm.get("action") == "requests":
+            ex("update projects set requests=? where id=?", fm.get("requests", "").strip(), i); audit("project requests updated", p["name"])
+        elif fm.get("action") == "partner":
+            ex("update projects set partner_id=? where id=?", fm.get("partner_id") or None, i)
+        elif fm.get("status") in STEP_STATUS:
             ex("update steps set status=?,date=?,note=?,updated=? where id=? and project_id=?", fm["status"],
                fm.get("date") or None, fm.get("note", "").strip(), now(), int(fm["step_id"]), i)
         return redirect(url_for("project", i=i))
-    return render_template("project.html", p=p, steps=q("select * from steps where project_id=? order by idx", i),
-                           STEP_STATUS=STEP_STATUS)
+    steps = q("select * from steps where project_id=? order by idx", i)
+    secs = []
+    for sec, _ in SECTIONS:
+        mine = [x for x in steps if x["section"] == sec]
+        secs.append(dict(name=sec, steps=mine, done=len([x for x in mine if x["status"] == "Done"])))
+    mine_or_staff = staff() or p["partner_id"] == g.user["id"]
+    return render_template("project.html", p=p, secs=secs, STEP_STATUS=STEP_STATUS, **progress(i),
+        pays=q("select * from payments where customer_id=? order by date desc", p["customer_id"]) if p["customer_id"] else [],
+        docs=q("select * from documents where owner_id=? and kind in ('Signed contract','Amendment') order by ts desc", p["partner_id"])
+             if p["partner_id"] and mine_or_staff else [],
+        partners=q("select id,name from users where role='partner' order by name") if staff() else [])
 
 # ---------- payments ----------
 @app.route("/payments", methods=["GET", "POST"])
@@ -792,10 +867,16 @@ def seed_demo():
             ex("insert into library(title,product,category,audience,language,internal,filename,stored,ts,uploaded_by) "
                "values(?,?,?,?,'en',0,'sample.txt',?,?,?)", title, prod, cat, aud, stored, now(), ids["admin"])
         pid = ex("insert into projects(name,customer_id,partner_id,ts,product) values(?,?,?,?,?)", "Austria white-label app", c1, ids["partner"], now(), "White-label AI")
-        for k, s in enumerate(STEPS):
-            ex("insert into steps(project_id,idx,name,status,date,note,updated) values(?,?,?,?,?,?,?)", pid, k, s,
-               "Done" if k < 5 else "In progress" if k == 5 else "Not started", plus(k - 6) if k <= 5 else None,
-               "Waiting for Apple and Google review" if k == 5 else "", now() if k <= 5 else None)
+        new_steps(pid)
+        state = {"Draft sent": "Done", "Partner signed": "Done", "We signed": "Done", "Signed file on record": "Done",
+                 "Upfront invoice issued": "Done", "Upfront payment received": "Done", "Next payment due": "In progress",
+                 "Partner company registered": "Done", "App Store account": "In progress", "Google Play account": "In progress",
+                 "Logo and brand name received": "Done", "Build": "In progress"}
+        notes = {"App Store account": "Waiting for Apple to approve the developer account", "Next payment due": "Sample: second instalment",
+                 "Build": "Sample: branding applied, chat screen in work"}
+        for name, st in state.items():
+            ex("update steps set status=?,date=?,note=?,updated=? where project_id=? and name=?", st, today(), notes.get(name, ""), now(), pid, name)
+        ex("update projects set requests=? where id=?", "Sample: wants German and Turkish in the app, and its own colours.", pid)
         for k in range(6):
             ex("insert into reports(ts,user_id,customer_id,kind,result,next_step) values(?,?,?,?,?,?)", now(), ids["specialist"], None,
                "Meeting" if k % 2 else "Contact", "Sample report %d" % (k + 1), "Follow up")

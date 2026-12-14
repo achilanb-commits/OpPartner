@@ -2,6 +2,18 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.3.0 (14 Dec 2026)
+- Menu by people (R-52): six groups, one per role. Each group lists its people; a person's page gathers their
+  customers, reports, payments and contracts. The flat pages (Customers, Reports, Projects, Payments, Markets,
+  Contracts, People, Log) left the menu and are reached from inside, or from "Tools" on the management and
+  coordinator pages. Sellers get "My work".
+- Product pages (R-54, R-55): two plain tabs, "In negotiation" and "Signed partners".
+- Partner status page (R-56): four sections (Contract, Payment, Administrative, Technical), each with its own
+  items and count, an overall progress bar, payments received, and the partner's special requests.
+  A signed partner and a sold market row open this page.
+- "Prices and commissions" (R-57): price lists product by product, with the commission rates.
+- Projects made before this version keep their old steps, sorted into the four sections.
+
 ## v0.2.0 (14 Dec 2026)
 - Product-first navigation (R-49): the home page starts with one card per product. A product page gathers
   everything for that product in two views, Sales and Partners: customers and their deal stages, projects with

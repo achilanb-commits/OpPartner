@@ -96,7 +96,7 @@ check("49960.00" in t1 and "7494.00" in t1, "seller sees payment and commission 
 check("49960" not in ben.get("/payments").get_data(as_text=True), "another seller does not see it")
 
 r = coord.post("/projects", name="Austria white-label", customer_id="1", partner_id=str(part_id), product="White-label AI")
-with A.app.app_context(): sid = A.q1("select id from steps where project_id=1 and idx=5")["id"]
+with A.app.app_context(): sid = A.q1("select id from steps where project_id=1 and name='App Store account'")["id"]
 coord.post("/projects/1", step_id=str(sid), status="In progress", date=A.today(), note="Waiting for Apple review")
 check("Waiting for Apple review" in part.get("/projects/1").get_data(as_text=True), "partner sees the daily status of his project")
 check("Waiting for Apple review" in anna.get("/projects/1").get_data(as_text=True), "the seller of the deal sees it too")
@@ -127,14 +127,37 @@ r = anna.post("/customers", company="Second AG", product="Counselina")
 check("30 days after it was released" in r.get_data(as_text=True), "same seller must wait 30 days to register again")
 
 ph = anna.get("/product/white-label-ai").get_data(as_text=True)
-check("Example GmbH" in ph and "WL deck v2" in ph and "Secret plan" not in ph and "built-in" not in ph and "1 files" in ph, "product page gathers that product's customers and files in one place")
+check("WL deck v2" in ph and "Secret plan" not in ph and "built-in" not in ph and "1 files" in ph, "product page gathers that product's files in one place")
+anna.post("/customers", company="Lead One Ltd", product="White-label AI", market="Spain"); coord.post("/customers/3", action="approve")
+neg = anna.get("/product/white-label-ai").get_data(as_text=True); sig = anna.get("/product/white-label-ai?view=signed").get_data(as_text=True)
+check("Lead One Ltd" in neg and "Example GmbH" not in neg and "Example GmbH" in sig and "Lead One Ltd" not in sig,
+      "product page: 'In negotiation' lists open deals, 'Signed partners' lists signed ones")
+check('href="/projects/1"' in sig and "steps done" in sig, "a signed partner links to its status page, with progress")
+bsig = boss.get("/product/white-label-ai?view=signed").get_data(as_text=True)
+check(re.search(r'href="/projects/1"><b>Austria</b>', bsig) is not None, "a sold market row opens that partner's status page")
 check('class="yes">✓ Sales presentation' in ph and 'class="no">○ Price list' in ph, "product page shows what we have and what is missing")
 check(anna.get("/product/counselina").status_code == 404, "a seller cannot open a product that is not in the contract")
-check("Example GmbH" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
+check("Lead One Ltd" not in ben.get("/product/white-label-ai").get_data(as_text=True), "another seller sees the product without the first seller's customers")
 pp = part.get("/product/white-label-ai").get_data(as_text=True)
-check("Austria white-label" in pp and "Example GmbH</b>" not in pp and "?view=sales" not in pp, "partner sees only the partner view with his own project")
-check("Austria white-label" in boss.get("/product/white-label-ai?view=partners").get_data(as_text=True) and "white-label-ai" in boss.get("/").get_data(as_text=True),
-      "home page starts from the products; management sees sales and partner views")
+check('href="/projects/1"' in pp and "Lead One Ltd" not in pp and "?view=negotiation" not in pp, "partner sees only the signed view with his own project")
+check("white-label-ai" in boss.get("/").get_data(as_text=True), "home page starts from the products")
+pj = part.get("/projects/1").get_data(as_text=True)
+check(all(x in pj for x in (">Contract ", ">Payment ", ">Administrative ", ">Technical ", "Overall progress", "49960.00")),
+      "status page has four sections (contract, payment, administrative, technical), overall progress and payments received")
+coord.post("/projects/1", action="requests", requests="Wants German in the app")
+check("Wants German in the app" in part.get("/projects/1").get_data(as_text=True), "partner's special requests are recorded in the technical section")
+bh = boss.get("/").get_data(as_text=True); ah = anna.get("/").get_data(as_text=True)
+check(all(f'href="/group/{r}"' in bh for r in ("admin", "coordinator", "employee", "seller", "specialist", "partner")) and 'href="/customers"' not in bh.split("</header>")[0],
+      "management menu: six groups of people, no flat list of pages")
+check('href="/me"' in ah and "/group/" not in ah and anna.get("/group/seller").status_code == 403, "seller menu: 'My work', and no access to the groups")
+gs = boss.get("/group/seller").get_data(as_text=True)
+check("Anna" in gs and "Ben" not in gs and "Farhad" not in gs and "Ben" in boss.get("/group/specialist").get_data(as_text=True), "each group page lists only its own people")
+check("Example GmbH" in boss.get(f"/people/{anna_id}").get_data(as_text=True), "a person's page gathers their customers, reports, payments and contracts")
+boss.post("/library/new", title="WL prices 2027", product="White-label AI", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")})
+pr = anna.get("/rates").get_data(as_text=True)
+check("WL prices 2027" in pr and "Commission rates" in pr and "Counselina" not in pr, "'Prices and commissions' shows the price lists of the seller's products and the rates")
+check(coord.post("/library/new", title="x", product="Counselina", category="Price list", audience="Sales", language="en", _files={"file": (io.BytesIO(b"p"), "p.pdf")}).status_code == 403,
+      "only management can add a price list")
 home = anna.get("/").get_data(as_text=True)
 check('class="menu"' in home and all(f'href="/lang/{k}"' in home for k in ("en", "de", "ar", "fa", "tr")) and "/logout" in home,
       "every page has a Menu button with all pages, the five languages and sign out")
