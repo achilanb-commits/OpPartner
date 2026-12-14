@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "_m.html" as m with context %}{% block body %}
+<div class="hero"><h1>{{t('Disputes')}}</h1><p class="mut">{{t('The coordinator decides on the record within 5 working days, in writing. Either side may appeal to management within 10 working days.')}}</p></div>
+{% if sells %}<details class="card" {{'open' if company}}><summary>{{t('Raise a dispute')}}</summary><form method="post">{{m.tok()}}<input type="hidden" name="action" value="open"><div class="grid">
+<div><label>{{t('Company')}}</label><input name="company" value="{{company}}" required></div>
+<div><label>{{t('Product')}}</label><select name="product">{% for p in PRODUCTS %}<option {{'selected' if p==product}}>{{p}}</option>{% endfor %}</select></div></div>
+<label>{{t('Your case: what you did with this customer, and when')}}</label><textarea name="text" required></textarea><button>{{t('Send')}}</button></form></details>{% endif %}
+{% for d in rows %}<div class="card"><h2>{{d.company}} <span class="mut">· {{d.product}}</span></h2>
+<p>{% if d.state=='open' %}<span class="pill {{'bad' if d.late else 'warn'}}">{{t('Decision due')}} {{d.due}}</span>{% elif d.state=='appeal' %}<span class="pill warn">{{t('Appeal with management')}}</span>{% elif d.state=='decided' %}<span class="pill ok">{{t('Decided')}}</span> <span class="mut">{{t('Appeal possible until')}} {{d.appeal_due}}</span>{% else %}<span class="pill ok">{{t('Closed')}}</span>{% endif %}
+{% if staff %} <span class="mut">{{t('Raised by')}}: {{d.opener}} · {{t('Owner')}}: {{d.owner}}</span>{% endif %}</p>
+<p>{{d.text}}<br><span class="mut">{{d.ts[:10]}}</span></p>
+{% if d.outcome %}<p><b>{{t('Decision')}}: {{t(ON[d.outcome])}}</b><br>{{d.reasons}}<br><span class="mut">{{d.decided_ts[:10]}}</span></p>{% endif %}
+{% if d.appeal_ts %}<p><b>{{t('Appeal')}}</b><br>{{d.appeal_text}}<br><span class="mut">{{d.appeal_ts[:10]}}</span></p>{% endif %}
+{% if d.final_outcome %}<p><b>{{t('Final decision of management')}}: {{t(ON[d.final_outcome])}}</b><br>{{d.final_reasons}}<br><span class="mut">{{d.final_ts[:10]}}</span></p>{% endif %}
+{% if staff and d.state=='open' or admin and d.state=='appeal' %}<form method="post">{{m.tok()}}<input type="hidden" name="action" value="{{'decide' if d.state=='open' else 'final'}}"><input type="hidden" name="id" value="{{d.id}}">
+<label>{{t('Result')}}</label><select name="outcome">{% for o in OUTCOMES %}<option value="{{o}}">{{t(ON[o])}}</option>{% endfor %}</select>
+<label>{{t('Reasons, from the Register record')}}</label><textarea name="text" required></textarea><button>{{t('Record the decision')}}</button></form>{% endif %}
+{% if d.can_appeal %}<details><summary class="mut">{{t('Appeal to management')}}</summary><form method="post">{{m.tok()}}<input type="hidden" name="action" value="appeal"><input type="hidden" name="id" value="{{d.id}}"><textarea name="text" required></textarea><button>{{t('Send')}}</button></form></details>{% endif %}
+</div>{% else %}<p class="mut">{{t('None.')}}</p>{% endfor %}{% endblock %}

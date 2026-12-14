@@ -2,6 +2,21 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.6.0 (14 Dec 2026)
+The six gaps left open by the check against the Policy:
+- Shared deals: the coordinator records the second person and the split; each sees their own part of the commission (R-67).
+- Disputes page: a seller raises a dispute, the coordinator decides in writing within 5 working days,
+  either side appeals to management within 10, and the decision moves the customer (R-68).
+- Commission window: no commission on cash received more than 24 months after the first payment (R-72).
+- Onboarding checklist of the coordinator; access is not opened before the sanctions check is ticked (R-73).
+- Transition participants: notice dates and last day, Seller rate from the first day, and a step to continue
+  under Contract A without losing customers (R-75).
+- Smaller powers: management extends a market hold once; the coordinator raises a person's limit and allows
+  earlier re-registration (R-76).
+- The export now also holds advances and disputes. Sample data on the test site shows a shared deal,
+  an open dispute, an employee in transition and a part-ticked checklist.
+91 checks pass.
+
 ## v0.5.0 (14 Dec 2026)
 Gaps from the check against the Policy, second batch:
 - Advance record for young specialists (R-65): gate figures per month, the coordinator's decision, management's

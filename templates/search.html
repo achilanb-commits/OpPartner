@@ -2,7 +2,7 @@
 <div class="hero"><h1>{{t('Search')}}</h1></div>
 <form class="searchbox" action="{{url_for('search')}}"><input name="q" value="{{term}}" placeholder="{{t('Customer, partner, person or file')}}" autofocus><button>{{t('Search')}}</button></form>
 {% if term|length >= 2 %}
-{% if free is not none %}<div class="card"><h2>{{t('Is this customer free?')}}</h2>{% if free %}{% for prod,st in free %}<div class="line"><b>{{prod}}</b><span class="pill bad">{{t(st)}}</span></div>{% endfor %}
+{% if free is not none %}<div class="card"><h2>{{t('Is this customer free?')}}</h2>{% if free %}{% for prod,st in free %}<div class="line"><b>{{prod}}</b><span class="pill bad">{{t(st)}}</span>{% if st=='owned' %}<a class="mut" href="{{url_for('disputes',company=term,product=prod)}}">{{t('Raise a dispute')}} ›</a>{% endif %}</div>{% endfor %}
 {% else %}<p><span class="pill ok">{{t('free')}}</span> {{t('Nobody else has registered a company with exactly this name.')}}</p>{% endif %}</div>{% endif %}
 {% if custs %}<div class="card"><h2>{{t('Customers')}}</h2>{% for c in custs %}<a class="line" href="{{url_for('customer',i=c.id)}}"><b>{{c.company}}</b><span class="mut">{{c.product}} · {{t(c.stage)}}{% if staff %} · {{c.seller}}{% endif %}</span>{{m.st(c.status)}}</a>{% endfor %}</div>{% endif %}
 {% if projs %}<div class="card"><h2>{{t('Signed partners')}}</h2>{% for p in projs %}<a class="line" href="{{url_for('project',i=p.id)}}"><b>{{p.company or p.name}}</b><span class="mut">{{p.product}} · {{p.partner or ''}}</span></a>{% endfor %}</div>{% endif %}

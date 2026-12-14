@@ -1,5 +1,5 @@
 """End-to-end check of the main Phase 1 flows. Run:  python test_flow.py"""
-import os, re, io, tempfile, sys
+import os, re, io, json, tempfile, sys
 d = tempfile.mkdtemp(); os.environ.update(DATA_DIR=d, DEV_SHOW_CODE="1", COOKIE_SECURE="0", SECRET_KEY="test",
     ADMIN_EMAIL="boss@example.com", ADMIN_PASSWORD="correct-horse-1", ADMIN_NAME="Boss")
 import app as A
@@ -50,11 +50,18 @@ def onboard(email, role, grp, products=("White-label AI",)):
     r = boss.post(f"/people/{uid}", action="activate")
     assert "Upload the signed contract first" in r.get_data(as_text=True)
     boss.post("/documents", owner_id=str(uid), kind="Signed contract", title="Contract", _files={"file": (io.BytesIO(b"pdf"), "c.pdf")})
+    if role in ("employee", "seller", "specialist"):
+        r = boss.post(f"/people/{uid}", action="activate"); blocked.append("Tick the sanctions check" in r.get_data(as_text=True) and not u.login(email, "long-password-1"))
+        boss.post(f"/people/{uid}", action="checks", check=["Sanctions check done", "Contract type chosen and Key Terms filled in"])
     boss.post(f"/people/{uid}", action="activate")
     assert u.login(email, "long-password-1"), "login after activation"
     return u, uid
 
+blocked = []
 anna, anna_id = onboard("anna@example.com", "seller", "seller"); check(True, "seller: invite, details, approval, signed contract, access")
+with A.app.app_context(): ck = json.loads(A.q1("select checks from users where id=?", anna_id)[0])
+check(blocked == [True] and len(ck) == 2 and "Boss" in ck["Sanctions check done"],
+      "access is not opened before the sanctions check is ticked; the checklist records who ticked and when (Tools SN-05)")
 ben, ben_id = onboard("ben@example.com", "specialist", "seller")
 coord, coord_id = onboard("mousa@example.com", "coordinator", "")
 part, part_id = onboard("farhad@example.com", "partner", "")
@@ -233,6 +240,73 @@ with A.app.app_context():
 coord.post("/payments", action="refund", payment_id="1")
 ap = anna.get("/payments").get_data(as_text=True)
 check("reversed" in ap and "7494.00" not in ap and anna.post("/payments", action="refund", payment_id="1").status_code == 403, "a refunded payment reverses its commission; only staff can mark it")
+# shared deal (Policy 5.12)
+r = coord.post("/customers/3", action="share", partner_id=str(ben_id), share="60")
+check("where the written agreement is" in r.get_data(as_text=True) and ben.get("/customers/3").status_code == 404, "a shared deal is not recorded without the written agreement")
+coord.post("/customers/3", action="share", partner_id=str(ben_id), share="60", share_note="Email of both, 14 Dec")
+coord.post("/payments", customer_id="3", amount="1000", currency="USD", date=A.today(), kind="One-time")
+pa, pb = anna.get("/payments").get_data(as_text=True), ben.get("/payments").get_data(as_text=True)
+check(ben.get("/customers/3").status_code == 200 and "72.00" in pa and "your part: 60%" in pa and "48.00" in pb and "your part: 40%" in pb,
+      "shared deal: both see the customer, and one commission is split 60 / 40 (12% of 1,000 = 72 + 48)")
+# commission window (Policy 7.2, 7.6)
+coord.post("/payments", customer_id="1", amount="1000", currency="USD", date=A.plus(300), kind="Recurring")
+coord.post("/payments", customer_id="1", amount="2000", currency="USD", date=A.plus(800), kind="Recurring")
+pa = anna.get("/payments").get_data(as_text=True)
+with A.app.app_context(): we = A.window_end(1)
+check("70.00" in pa and "140.00" not in pa and "after the 24-month commission window" in pa and we in anna.get("/customers/1").get_data(as_text=True) and we[:4] == str(int(A.today()[:4]) + 2),
+      "recurring cash earns commission inside the 24 months after the first payment and nothing after")
+# ownership dispute (Policy 5.13)
+with A.app.app_context(): io_id = A.q1("select id from customers where company='Intro Only GmbH'")["id"]
+coord.post(f"/customers/{io_id}", action="approve")
+r = ben.post("/disputes", action="open", company="intro only gmbh", product="White-label AI", text="I met their CEO in October, before this entry")
+with A.app.app_context(): dp = A.q1("select * from disputes")
+bd = ben.get("/disputes").get_data(as_text=True)
+check(dp and dp["due"] == A.biz_plus(5) and "Intro Only GmbH" in bd and "Anna" not in bd and "Intro Only GmbH" in anna.get("/disputes").get_data(as_text=True),
+      "a seller raises an ownership dispute; decision is due in 5 working days; the owner is not named to the other side")
+anna.post("/disputes", action="decide", id="1", outcome="owner", text="mine"); coord.post("/disputes", action="decide", id="1", outcome="claimant")
+with A.app.app_context(): check(A.q1("select outcome from disputes")[0] is None, "only the coordinator or management decides, and not without written reasons")
+coord.post("/disputes", action="decide", id="1", outcome="claimant", text="The log shows an earlier meeting")
+with A.app.app_context(): c = A.q1("select seller_id,rate_one from customers where id=?", io_id); dp = A.q1("select * from disputes")
+check(c["seller_id"] == ben_id and c["rate_one"] == 12 and dp["appeal_due"] == A.biz_plus(10) and "The log shows an earlier meeting" in anna.get("/disputes").get_data(as_text=True),
+      "the decision moves the customer, both sides read the reasons, and appeal is open for 10 working days")
+anna.post("/disputes", action="appeal", id="1", text="My entry has the earlier timestamp")
+coord.post("/disputes", action="final", id="1", outcome="owner", text="x")
+with A.app.app_context(): check(A.q1("select final_outcome from disputes")[0] is None and A.q1("select appeal_by from disputes")[0] == anna_id, "the appeal goes to management; the coordinator cannot decide it")
+boss.post("/disputes", action="final", id="1", outcome="owner", text="First entry wins (5.4)")
+with A.app.app_context(): check(A.q1("select seller_id from customers where id=?", io_id)[0] == anna_id, "management's decision on the appeal is final and is applied")
+sm = boss.get("/summary").get_data(as_text=True)
+# smaller powers (Policy 5.8, 5.9, 6.6)
+coord.post("/customers/2", action="rereg")
+check("Registered." in anna.post("/customers", company="Second AG", product="Counselina").get_data(as_text=True), "with the coordinator's consent the former owner registers again before 30 days")
+coord.post("/markets", action="extend_hold", country="Spain", days="30")
+with A.app.app_context(): h0 = A.q1("select hold_until from markets where country='Spain'")[0]
+boss.post("/markets", action="extend_hold", country="Spain", days="45"); boss.post("/markets", action="extend_hold", country="Spain", days="30"); boss.post("/markets", action="extend_hold", country="Spain", days="30")
+with A.app.app_context(): check(h0 == A.plus(60) and A.q1("select hold_until from markets where country='Spain'")[0] == A.plus(90), "management extends a market hold once, by at most 30 days; the coordinator cannot")
+# transition participant (Policy 10.2)
+dana, dana_id = onboard("dana@example.com", "employee", "employee")
+coord.post(f"/people/{dana_id}", action="transition", notice_start=A.today(), last_day=A.plus(10))
+with A.app.app_context(): check(A.q1("select last_day from users where id=?", dana_id)[0] is None, "only management records that a position is ending")
+boss.post(f"/people/{dana_id}", action="transition", notice_start=A.today(), last_day=A.plus(10))
+dana.post("/customers", company="Dana Lead BV", product="White-label AI", market="Belgium")
+with A.app.app_context(): dl = A.q1("select * from customers where company='Dana Lead BV'")
+coord.post(f"/customers/{dl['id']}", action="approve")
+check(dl["rate_one"] == 12 and re.search(r"last day is near.*Dana", boss.get("/summary").get_data(as_text=True), re.S) and "Last day of employment" in dana.get("/me").get_data(as_text=True),
+      "transition participant: notice dates on record, Seller rate from the first day, and the summary warns before the last day")
+r = boss.post(f"/people/{dana_id}", action="contract_a")
+boss.post("/documents", owner_id=str(dana_id), kind="Signed contract", title="Contract A", _files={"file": (io.BytesIO(b"pdf"), "a.pdf")})
+boss.post(f"/people/{dana_id}", action="contract_a")
+with A.app.app_context(): du = A.q1("select role,contract_type,active from users where id=?", dana_id); dl2 = A.q1("select * from customers where id=?", dl["id"])
+check("Upload the signed Contract A first" in r.get_data(as_text=True) and du["role"] == "seller" and du["contract_type"] == "A" and dl2["status"] == "approved"
+      and dl2["owner_until"] == A.plus(90, dl["ts"]) and dana.get(f"/customers/{dl['id']}").status_code == 200,
+      "after signing Contract A the person continues as a commission seller and keeps the customers, with ownership running on")
+with A.app.app_context():
+    for k in range(30): A.ex("insert into customers(ts,seller_id,company,norm,product,status,stage) values(?,?,?,?,'Counselina','approved','Introduced')", A.now(), dana_id, f"Bulk {k}", f"bulk{k}")
+r = dana.post("/customers", company="One Too Many NV", product="Counselina")
+coord.post(f"/people/{dana_id}", action="limit", max_idle="10"); 
+with A.app.app_context(): lim = A.q1("select max_idle from users where id=?", dana_id)[0]
+coord.post(f"/people/{dana_id}", action="limit", max_idle="40")
+check("registered customers without a meeting" in r.get_data(as_text=True) and lim is None and "Registered." in dana.post("/customers", company="One Too Many NV", product="Counselina").get_data(as_text=True),
+      "the coordinator may raise a person's limit of customers without a meeting, never lower it under 30")
 z = boss.get("/export"); check(z.status_code == 200 and z.data[:2] == b"PK" and b"correct-horse" not in z.data, "export works, without passwords")
 boss.post(f"/people/{anna_id}", action="end", end=A.today())
 check("Sign in" in anna.get("/customers").get_data(as_text=True), "access is closed when a seller leaves")

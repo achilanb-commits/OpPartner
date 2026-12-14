@@ -1,6 +1,6 @@
 """OP partner / sales platform - Phase 1 (see PRD v1, 14 Dec 2026).
 Flask + SQLite. One process, one data folder. See README.md."""
-import os, re, io, csv, zipfile, secrets, sqlite3, smtplib, datetime as dt
+import os, re, io, csv, json, calendar, zipfile, secrets, sqlite3, smtplib, datetime as dt
 from email.message import EmailMessage
 from functools import wraps
 from flask import (Flask, g, request, session, redirect, url_for, render_template,
@@ -62,6 +62,14 @@ STEP_STATUS = ["Not started", "In progress", "Done"]
 MARKET_STATUS = ["Open", "In negotiation", "Sold"]
 OWN_DAYS, EXT_DAYS, HOLD_DAYS, MAX_NO_MEETING, REREG_WAIT = 90, 30, 60, 30, 30
 ADVANCE_MAX, ADVANCE_MONTHS, CLOSING_MONTH = 1000, 3, 6           # Policy section 9
+WINDOW_MONTHS, DISPUTE_DAYS, APPEAL_DAYS, HOLD_EXTRA = 24, 5, 10, 30  # Policy 2 (Commission Window), 5.13, 6.6
+OUTCOMES = ["owner", "claimant", "shared"]                         # result of an ownership dispute
+OUTCOME_NAMES = {"owner": "Stays with the current owner", "claimant": "Goes to the person who raised it", "shared": "Shared in equal parts"}
+CHECKS = ["Not already on the candidate list", "Sanctions check done", "No conflict of interest, or it is recorded",   # Tools SN-05, form part E
+          "Contract type chosen and Key Terms filled in", "Contract signed by both sides, with the Policy attached",
+          "Tax forms collected, if required", "Data room access limited to the products in the contract",
+          "Register access given and explained", "Welcome call held"]
+MUST_CHECK = "Sanctions check done"                               # access is not opened without it
 
 SCHEMA = """
 create table if not exists users(id integer primary key, email text unique, name text, pw_hash text,
@@ -94,6 +102,9 @@ create table if not exists markets(country text primary key, status text, custom
 create table if not exists meta(k text primary key, v text);
 create table if not exists advances(id integer primary key, user_id integer, month integer, gate_met integer, note text,
  decided_by integer, decided_ts text, approved_by integer, approved_ts text, amount real, paid_date text, unique(user_id, month));
+create table if not exists disputes(id integer primary key, customer_id integer, opened_by integer, owner_before integer, ts text,
+ text text, due text, outcome text, reasons text, decided_by integer, decided_ts text, appeal_due text, appeal_by integer,
+ appeal_text text, appeal_ts text, final_outcome text, final_reasons text, final_by integer, final_ts text);
 """
 
 # ---------- helpers ----------
@@ -118,6 +129,14 @@ def today(): return dt.date.today().isoformat()
 def plus(days, start=None):
     d = dt.date.fromisoformat((start or today())[:10]); return (d + dt.timedelta(days=days)).isoformat()
 
+def biz_plus(n, start=None):
+    """n business days later (Monday to Friday)."""
+    d = dt.date.fromisoformat((start or today())[:10])
+    while n > 0:
+        d += dt.timedelta(days=1)
+        if d.weekday() < 5: n -= 1
+    return d.isoformat()
+
 def init_db():
     with app.app_context():
         db().executescript(SCHEMA)
@@ -127,6 +146,9 @@ def init_db():
         add_col("projects", "product"); add_col("projects", "requests"); add_col("steps", "section")
         for col in ("country", "website", "contact_role", "first_contact", "decision_note", "role", "stage_ts"): add_col("customers", col)
         add_col("payments", "refunded"); add_col("library", "customer_ready"); add_col("users", "closed_on")
+        for col in ("partner_id", "share", "share_note", "rereg_ok"): add_col("customers", col)          # v0.6.0
+        for col in ("checks", "notice_start", "last_day", "max_idle"): add_col("users", col)
+        add_col("markets", "extended")
         for r in db().execute("select id,name from steps where section is null").fetchall():
             db().execute("update steps set section=? where id=?", (OLD_STEP_SECTION.get(r["name"], "Technical"), r["id"]))
         db().commit()
@@ -187,6 +209,29 @@ def save_file(fs):
 def norm_company(s):
     s = re.sub(r"\b(gmbh|inc|ltd|llc|ag|co|corp|limited|company|fze|fzco|sarl|bv)\b\.?", " ", s.lower())
     return re.sub(r"[\W_]+", "", s)
+
+def mine_sql(uid): return "(c.seller_id=%d or ifnull(c.partner_id,'')='%d')" % (uid, uid)     # own customers, and shared ones (Policy 5.12)
+
+def share_of(c, uid):
+    """Part of the commission on this customer that belongs to this person."""
+    if not c["partner_id"]: return 1.0 if c["seller_id"] == uid else 0.0
+    first = float(c["share"] or 50)
+    return first / 100 if c["seller_id"] == uid else (100 - first) / 100 if int(c["partner_id"]) == uid else 0.0
+
+def window_end(cid):
+    """End of the Commission Window: 24 months from the first payment received (Policy 2). None before any payment."""
+    f = q1("select min(date) d from payments where customer_id=?", cid)["d"]
+    if not f: return None
+    d = dt.date.fromisoformat(f[:10]); y, m = divmod(d.month - 1 + WINDOW_MONTHS, 12); y += d.year; m += 1
+    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1])).isoformat()
+
+def commission(p, c, uid=None):
+    """Indicative commission on one payment -> (amount, part, outside). Nothing on a refunded payment (8.6) or on cash
+    received after the Commission Window (7.2, 7.6). For a shared deal, uid gets only their part (5.12)."""
+    part = 1.0 if uid is None else share_of(c, uid)
+    end = window_end(p["customer_id"]); outside = bool(end and p["date"] >= end)
+    rate = (c["rate_one"] if p["kind"] == "One-time" else c["rate_rec"]) or 0
+    return (0.0 if p["refunded"] or outside else p["amount"] * rate / 100 * part), part, outside
 
 def current_rate(group, day=None):
     return q1("select * from rates where rate_group=? and effective<=? order by effective desc,id desc limit 1", group, (day or today())[:10])
@@ -304,7 +349,7 @@ def account():
 def home():
     u = g.user; d = {}
     if u["role"] != "partner":
-        own = "" if staff() else " and seller_id=%d" % u["id"]
+        own = "" if staff() else " and " + mine_sql(u["id"])
         d["due"] = q("select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.status in "
                      "('approved','company') and c.stage not in ('Paid') and c.next_followup is not null and "
                      "c.next_followup<=?" + own + " order by c.next_followup", today())
@@ -329,7 +374,7 @@ def my_products():
 def product_customers(name):
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id where c.product=?"
     if g.user["role"] == "partner": return []
-    return q(base + " order by c.ts desc", name) if staff() else q(base + " and c.seller_id=? order by c.ts desc", name, g.user["id"])
+    return q(base + " order by c.ts desc", name) if staff() else q(base + " and " + mine_sql(g.user["id"]) + " order by c.ts desc", name)
 
 def product_card(name):
     slug, color, icon = PRODUCT_META[name]
@@ -385,8 +430,8 @@ def advance_view(u):
     recs = {r["month"]: r for r in q("select * from advances where user_id=?", u["id"])}
     months = [dict(gs[m], rec=recs.get(m)) for m in range(1, ADVANCE_MONTHS + 1)]
     paid = sum(r["amount"] or 0 for r in recs.values() if r["paid_date"])
-    earned = q1("select coalesce(sum(p.amount * (case when p.kind='One-time' then c.rate_one else c.rate_rec end) / 100.0),0) n "
-                "from payments p join customers c on c.id=p.customer_id where c.seller_id=? and p.refunded is null", u["id"])["n"]
+    earned = sum(commission(p, p, u["id"])[0] for p in q("select p.*,c.rate_one,c.rate_rec,c.seller_id,c.partner_id,c.share from payments p "
+                 "join customers c on c.id=p.customer_id where " + mine_sql(u["id"])))
     closing = add_months(dt.date.fromisoformat(u["start_date"]), CLOSING_MONTH).isoformat()
     return dict(months=months, paid=paid, earned=earned, open=max(0.0, paid - earned), closing=closing, closed=u["closed_on"],
                 unsigned=q1("select count(*) n from customers where seller_id=? and status='approved' and stage not in ('Signed','Paid')", u["id"])["n"])
@@ -430,6 +475,8 @@ def summary():
         limit = plus(-14) if u["role"] == "seller" else since         # commission-only sellers: two weeks
         if not last or last < limit: quiet.append(dict(id=u["id"], name=u["name"], role=u["role"], last=last))
     return render_template("summary.html", since=since, quiet=quiet,
+        disputes=[d for d in my_disputes() if d["state"] != "closed"],
+        leaving=q("select * from users where active=1 and role='employee' and last_day is not null and last_day<=? order by last_day", plus(14)),
         new=q(base + "date(c.ts)>=? order by c.ts desc", since),
         signed=q(base + "c.stage in ('Signed','Paid') and date(c.stage_ts)>=? order by c.stage_ts desc", since),
         pending=q(base + "c.status='pending' order by c.ts"),
@@ -447,15 +494,15 @@ def search():
         low = term.lower(); role = g.user["role"]
         if role != "partner":
             base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
-            rows = q(base) if staff() else q(base + " where c.seller_id=?", g.user["id"])
+            rows = q(base) if staff() else q(base + " where " + mine_sql(g.user["id"]))
             d["custs"] = [c for c in rows if low in (c["company"] + " " + (c["contact"] or "") + " " + (c["market"] or "")).lower()][:30]
         if staff():
             d["people"] = [u for u in q("select * from users") if low in ((u["name"] or "") + " " + u["email"]).lower()][:30]
         d["projs"] = [p for p in visible_projects() if low in (p["name"] + " " + (p["company"] or "") + " " + (p["partner"] or "")).lower()][:30]
         d["files"] = [r for r in q("select * from library where current=1 order by ts desc") if lib_visible(r) and low in (r["title"] + " " + r["product"]).lower()][:30]
         if sells() and len(term) >= 3:        # Policy 5.14: is this customer free? Exact company name only; never names the owner
-            taken = q("select product,status from customers where norm=? and seller_id!=? and status in ('pending','approved','company')",
-                      norm_company(term), g.user["id"])
+            taken = q("select c.product,c.status from customers c where c.norm=? and not " + mine_sql(g.user["id"]) +
+                      " and c.status in ('pending','approved','company')", norm_company(term))
             d["free"] = [(x["product"], "Company" if x["status"] == "company" else "owned") for x in taken]
     return render_template("search.html", **d)
 
@@ -474,7 +521,7 @@ def group(role):
 def me():
     uid = g.user["id"]
     n = lambda sql: q1(sql, uid)["n"]
-    return render_template("me.html", gates=gates(g.user) if g.user["role"] == "specialist" else None, adv=advance_view(g.user),
+    return render_template("me.html", ndis=len(my_disputes()), gates=gates(g.user) if g.user["role"] == "specialist" else None, adv=advance_view(g.user),
         nc=n("select count(*) n from customers where seller_id=? and status in ('pending','approved','company')"),
         nr=n("select count(*) n from reports where user_id=?"),
         np=n("select count(*) n from payments p join customers c on c.id=p.customer_id where c.seller_id=?"),
@@ -595,12 +642,35 @@ def person(i):
         elif a == "activate" and u["status"] == "awaiting_signature":
             if not q1("select 1 from documents where owner_id=? and kind='Signed contract'", i):
                 flash(t("Upload the signed contract first."))
+            elif u["role"] in ("employee", "seller", "specialist") and MUST_CHECK not in json.loads(u["checks"] or "{}"):
+                flash(t("Tick the sanctions check in the checklist first."))
             else:
                 ex("update users set status='active',active=1,start_date=? where id=?", request.form.get("start") or today(), i)
                 audit("activated", u["email"]); flash(t("Saved."))
         elif a == "end" and admin():
             ex("update users set status='ended',active=0,end_date=? where id=?", request.form.get("end") or today(), i)
             audit("access closed", u["email"]); flash(t("Access closed. Customers follow the Policy: signed stay, running ownership stays until it ends."))
+        elif a == "checks":               # coordinator's onboarding checklist (Tools SN-05, form part E)
+            old = json.loads(u["checks"] or "{}"); ticked = request.form.getlist("check")
+            new = {k: old.get(k) or f'{today()} · {g.user["name"]}' for k in CHECKS if k in ticked}
+            ex("update users set checks=? where id=?", json.dumps(new), i)
+            audit("onboarding checklist", f'{u["email"]}: {len(new)} of {len(CHECKS)}'); flash(t("Saved."))
+        elif a == "limit":                # Policy 5.9
+            try: n = int(request.form.get("max_idle") or 0)
+            except ValueError: n = 0
+            if n < MAX_NO_MEETING: flash(t("The limit cannot be lower than 30."))
+            else:
+                ex("update users set max_idle=? where id=?", str(n), i); audit("limit without a meeting raised", f'{u["email"]}: {n}'); flash(t("Saved."))
+        elif a == "transition" and admin() and u["role"] == "employee":     # Policy 10.2: notice period, last day, Seller rate from day one
+            ex("update users set notice_start=?,last_day=?,rate_group='seller',contract_type='B + Part 2' where id=?",
+               request.form.get("notice_start") or None, request.form.get("last_day") or None, i)
+            audit("transition dates recorded", u["email"]); flash(t("Saved."))
+        elif a == "contract_a" and admin() and u["role"] == "employee" and u["last_day"]:      # 10.2(e)
+            if q1("select count(*) n from documents where owner_id=? and kind='Signed contract'", i)["n"] < 2:
+                flash(t("Upload the signed Contract A first."))
+            else:
+                ex("update users set role='seller',rate_group='seller',contract_type='A' where id=?", i)
+                audit("continues under Contract A", u["email"]); flash(t("Saved. The customers stay with this person and running ownership continues."))
         elif a == "edit":                 # products = data room access: coordinator or management; rate group: management only
             ex("update users set products=?,lang=? where id=?", ",".join(request.form.getlist("products")), request.form.get("lang", "en"), i)
             if admin(): ex("update users set rate_group=? where id=?", request.form.get("rate_group") or None, i)
@@ -612,6 +682,7 @@ def person(i):
                            reps=q("select r.*,c.company from reports r left join customers c on c.id=r.customer_id where r.user_id=? order by r.ts desc limit 20", i),
                            pays=q("select p.*,c.company from payments p join customers c on c.id=p.customer_id where c.seller_id=? order by p.date desc", i),
                            projs=[r for r in visible_projects() if r["partner_id"] == i], adv=advance_view(u),
+                           CHECKS=CHECKS, checks=json.loads(u["checks"] or "{}"), MUST_CHECK=MUST_CHECK, limit=int(u["max_idle"] or MAX_NO_MEETING),
                            introducer=q1("select name from users where id=?", u["introduced_by"]) if u["introduced_by"] else None,
                            gates=gates(u) if u["role"] == "specialist" else None, PRODUCTS=PRODUCTS,
                            RATE_GROUPS=RATE_GROUPS, DOC_KINDS=DOC_KINDS)
@@ -669,7 +740,7 @@ def document_get(i):
     return send_from_directory(UP, d["stored"], download_name=d["filename"], as_attachment=False)
 
 # ---------- customers (Register) ----------
-def can_see_customer(c): return staff() or c["seller_id"] == g.user["id"]
+def can_see_customer(c): return staff() or share_of(c, g.user["id"]) > 0
 
 @app.route("/customers", methods=["GET", "POST"])
 @need("admin", "coordinator", "employee", "seller", "specialist")
@@ -681,7 +752,8 @@ def customers():
         dup = q1("select * from customers where norm=? and product=? and status in ('pending','approved','company')",
                  n, fm.get("product"))
         again = q1("select 1 from customers where norm=? and product=? and seller_id=? and status='released' and "
-                   "released_on>?", n, fm.get("product"), uid, plus(-REREG_WAIT))
+                   "released_on>? and rereg_ok is null", n, fm.get("product"), uid, plus(-REREG_WAIT))
+        limit = int(seller["max_idle"] or MAX_NO_MEETING)
         idle = q1("select count(*) n from customers where seller_id=? and status='approved' and stage='Introduced'", uid)["n"]
         mk = fm.get("market", "").strip() if fm.get("product") == "White-label AI" else ""
         mrow = q1("select * from markets where lower(country)=lower(?)", mk) if mk else None
@@ -691,7 +763,7 @@ def customers():
         elif dup:
             flash(t("Already registered. Not free before {date}.", date=dup["owner_until"] or "-"))
         elif again: flash(t("You can register this customer again 30 days after it was released."))
-        elif idle >= MAX_NO_MEETING: flash(t("You have 30 registered customers without a meeting. Log meetings or release some first."))
+        elif idle >= limit: flash(t("You have {n} registered customers without a meeting. Log meetings or release some first.", n=idle))
         else:
             grp = seller["rate_group"] or ("employee" if seller["role"] == "employee" else "seller")
             role = "referrer" if fm.get("role") == "referrer" else "seller"
@@ -705,7 +777,7 @@ def customers():
                 flash(t("Note: this market is under negotiation with another customer until {date}.", date=mrow["hold_until"] or "-"))
         return redirect(url_for("customers"))
     base = "select c.*,u.name seller from customers c join users u on u.id=c.seller_id"
-    rows = q(base + " order by c.ts desc") if staff() else q(base + " where c.seller_id=? order by c.ts desc", g.user["id"])
+    rows = q(base + " order by c.ts desc") if staff() else q(base + " where " + mine_sql(g.user["id"]) + " order by c.ts desc")
     pf = request.args.get("product", "")
     if pf: rows = [r for r in rows if r["product"] == pf]
     return render_template("customers.html", rows=rows, PRODUCTS=PRODUCTS, pf=pf, can_refer=sells() and g.user["rate_group"] != "referrer", mine=[p for p in my_products() if p != "Original Pictures"],
@@ -766,13 +838,90 @@ def customer(i):
             else:
                 ex("update customers set owner_until=?,extensions=extensions+1 where id=?", plus(EXT_DAYS, max(c["owner_until"], today())), i)
                 audit("ownership extended", c["company"])
+        elif staff() and a == "share" and c["status"] in ("approved", "pending"):          # Policy 5.12
+            other = q1("select * from users where id=? and active=1 and role in ('employee','seller','specialist')", fm.get("partner_id") or 0)
+            try: part = float(fm.get("share") or 50)
+            except ValueError: part = -1
+            if not fm.get("partner_id"):
+                ex("update customers set partner_id=null,share=null,share_note=null where id=?", i); audit("shared deal ended", c["company"])
+            elif not other or other["id"] == c["seller_id"] or not 0 < part < 100 or not fm.get("share_note", "").strip():
+                flash(t("Choose the second person, a split between 1 and 99, and say where the written agreement is."))
+            else:
+                ex("update customers set partner_id=?,share=?,share_note=? where id=?", other["id"], part, fm["share_note"].strip(), i)
+                audit("shared deal recorded", f'{c["company"]}: {c["seller"]} {part:g}% / {other["name"]} {100 - part:g}%')
+        elif staff() and a == "rereg" and c["status"] == "released":                       # Policy 5.8
+            ex("update customers set rereg_ok='1' where id=?", i); audit("earlier re-registration allowed", c["company"])
         elif a == "release" and c["status"] == "approved":
             ex("update customers set status='released',released_on=? where id=?", today(), i); audit("released", c["company"])
         return redirect(url_for("customer", i=i))
-    return render_template("customer.html", c=c, STAGES=STAGES,
+    return render_template("customer.html", c=c, STAGES=STAGES, win=window_end(i), first_part=float(c["share"] or 50),
+                           partner=q1("select name from users where id=?", c["partner_id"]) if c["partner_id"] else None,
+                           sellers=q("select id,name from users where active=1 and role in ('employee','seller','specialist') and id!=? order by name", c["seller_id"]) if staff() else [],
                            notes=q("select n.*,u.name who from notes n join users u on u.id=n.user_id where customer_id=? order by ts desc", i),
                            reps=q("select r.*,u.name who from reports r join users u on u.id=r.user_id where customer_id=? order by ts desc", i),
                            pays=q("select * from payments where customer_id=? order by date desc", i))
+
+# ---------- ownership disputes (Policy 5.13, R-68) ----------
+def my_disputes():
+    rows = q("select d.*,c.company,c.product,c.seller_id,o.name opener,w.name owner from disputes d join customers c on c.id=d.customer_id "
+             "join users o on o.id=d.opened_by join users w on w.id=d.owner_before order by d.id desc")
+    out = []
+    for d in rows:
+        if not staff() and g.user["id"] not in (d["opened_by"], d["owner_before"]): continue
+        state = ("open" if not d["outcome"] else "appeal" if d["appeal_ts"] and not d["final_outcome"] else
+                 "closed" if d["final_outcome"] or d["appeal_due"] < today() else "decided")
+        out.append(dict(d, state=state, late=state == "open" and d["due"] < today(),
+                        can_appeal=state == "decided" and not staff() and g.user["id"] in (d["opened_by"], d["owner_before"])))
+    return out
+
+def set_owner(c, uid, partner=None):
+    """Move a customer after a dispute. The rate is the new owner's own rate on the registration day (7.9)."""
+    u = q1("select * from users where id=?", uid); grp = u["rate_group"] or ("employee" if u["role"] == "employee" else "seller")
+    r = deal_rate(grp, "seller", c["ts"])
+    ex("update customers set seller_id=?,partner_id=?,share=?,share_note=?,rate_one=?,rate_rec=?,rate_group=?,role='seller' where id=?",
+       uid, partner, 50 if partner else None, "Dispute decision" if partner else None, r[0], r[1], grp, c["id"])
+
+def apply_outcome(d, outcome):
+    c = q1("select * from customers where id=?", d["customer_id"])
+    if outcome == "claimant": set_owner(c, d["opened_by"])
+    elif outcome == "shared": set_owner(c, d["owner_before"], d["opened_by"])
+    elif c["seller_id"] != d["owner_before"] or str(c["partner_id"] or "") == str(d["opened_by"]): set_owner(c, d["owner_before"])
+
+@app.route("/disputes", methods=["GET", "POST"])
+@need("admin", "coordinator", "employee", "seller", "specialist")
+def disputes():
+    if request.method == "POST":
+        fm = request.form; a = fm.get("action"); txt = fm.get("text", "").strip(); uid = g.user["id"]
+        d = q1("select * from disputes where id=?", fm.get("id") or 0)
+        if a == "open" and sells():
+            c = q1("select c.* from customers c where c.norm=? and c.product=? and c.status in ('pending','approved') and not " + mine_sql(uid),
+                   norm_company(fm.get("company", "")), fm.get("product"))
+            if not txt: flash(t("Please describe your case."))
+            elif not c: flash(t("No customer with this name and product is owned by someone else."))
+            elif q1("select 1 from disputes where customer_id=? and opened_by=? and final_outcome is null and (outcome is null or appeal_due>=?)", c["id"], uid, today()):
+                flash(t("You already have a dispute running on this customer."))
+            else:
+                ex("insert into disputes(customer_id,opened_by,owner_before,ts,text,due) values(?,?,?,?,?,?)", c["id"], uid, c["seller_id"], now(), txt, biz_plus(DISPUTE_DAYS))
+                audit("dispute opened", c["company"]); flash(t("Recorded. The coordinator decides within 5 working days and gives the reasons in writing."))
+        elif a == "decide" and staff() and d and not d["outcome"]:
+            if fm.get("outcome") not in OUTCOMES or not txt: flash(t("Choose the result and give the reasons."))
+            else:
+                ex("update disputes set outcome=?,reasons=?,decided_by=?,decided_ts=?,appeal_due=? where id=?", fm["outcome"], txt, uid, now(), biz_plus(APPEAL_DAYS), d["id"])
+                apply_outcome(d, fm["outcome"]); audit("dispute decided", f'dispute {d["id"]}: {fm["outcome"]}')
+        elif a == "appeal" and d and d["outcome"] and not d["appeal_ts"] and d["appeal_due"] >= today() and uid in (d["opened_by"], d["owner_before"]):
+            if not txt: flash(t("Please describe your case."))
+            else:
+                ex("update disputes set appeal_by=?,appeal_text=?,appeal_ts=? where id=?", uid, txt, now(), d["id"])
+                audit("dispute appealed", f'dispute {d["id"]}'); flash(t("Your appeal is with management. Its decision is final."))
+        elif a == "final" and admin() and d and d["appeal_ts"] and not d["final_outcome"]:
+            if fm.get("outcome") not in OUTCOMES or not txt: flash(t("Choose the result and give the reasons."))
+            else:
+                ex("update disputes set final_outcome=?,final_reasons=?,final_by=?,final_ts=? where id=?", fm["outcome"], txt, uid, now(), d["id"])
+                apply_outcome(d, fm["outcome"]); audit("dispute appeal decided", f'dispute {d["id"]}: {fm["outcome"]}')
+        else: flash(t("This step is not possible yet."))
+        return redirect(url_for("disputes"))
+    return render_template("disputes.html", rows=my_disputes(), OUTCOMES=OUTCOMES, ON=OUTCOME_NAMES, PRODUCTS=PRODUCTS[:5],
+                           company=request.args.get("company", ""), product=request.args.get("product", ""))
 
 # ---------- reports ----------
 @app.route("/reports", methods=["GET", "POST"])
@@ -792,19 +941,19 @@ def reports():
     base = ("select r.*,u.name who,c.company from reports r join users u on u.id=r.user_id "
             "left join customers c on c.id=r.customer_id")
     rows = q(base + " order by r.ts desc limit 300") if staff() else q(base + " where r.user_id=? order by r.ts desc limit 300", g.user["id"])
-    mine = q("select id,company from customers where status in ('approved','company','pending')" +
-             ("" if staff() else " and seller_id=%d" % g.user["id"]) + " order by company")
+    mine = q("select c.id,c.company from customers c where c.status in ('approved','company','pending')" +
+             ("" if staff() else " and " + mine_sql(g.user["id"])) + " order by c.company")
     return render_template("reports.html", rows=rows, mine=mine, REPORT_KINDS=REPORT_KINDS,
                            gates=gates(g.user) if g.user["role"] == "specialist" else None)
 
 # ---------- projects ----------
 def visible_projects():
-    base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,p.requests,coalesce(p.product,c.product) product,c.company,c.seller_id,"
+    base = ("select p.id,p.name,p.customer_id,p.partner_id,p.ts,p.requests,coalesce(p.product,c.product) product,c.company,c.seller_id,c.partner_id cpartner,"
             "pu.name partner from projects p left join customers c on c.id=p.customer_id "
             "left join users pu on pu.id=p.partner_id")
     rows = q(base + " order by p.ts desc")
     if staff(): return rows
-    return [r for r in rows if r["partner_id"] == g.user["id"] or r["seller_id"] == g.user["id"]]
+    return [r for r in rows if g.user["id"] in (r["partner_id"], r["seller_id"]) or str(g.user["id"]) == str(r["cpartner"] or "")]
 
 @app.route("/projects", methods=["GET", "POST"])
 @need()
@@ -873,10 +1022,14 @@ def payments():
            fm["kind"], g.user["id"], now())
         audit("payment recorded", f'customer {fm["customer_id"]} {fm["amount"]} {fm.get("currency")}'); flash(t("Saved."))
         return redirect(url_for("payments"))
-    base = ("select p.*,c.company,c.rate_one,c.rate_rec,c.seller_id,u.name seller from payments p join customers c on "
+    base = ("select p.*,c.company,c.rate_one,c.rate_rec,c.seller_id,c.partner_id,c.share,u.name seller from payments p join customers c on "
             "c.id=p.customer_id join users u on u.id=c.seller_id")
-    rows = q(base + " order by p.date desc") if staff() else q(base + " where c.seller_id=? order by p.date desc", g.user["id"])
-    return render_template("payments.html", rows=rows,
+    rows = q(base + " order by p.date desc") if staff() else q(base + " where " + mine_sql(g.user["id"]) + " order by p.date desc")
+    out = []
+    for p in rows:
+        com, part, outside = commission(p, p, None if staff() else g.user["id"])
+        out.append(dict(p, com=com, part=part, outside=outside, shared=bool(p["partner_id"])))
+    return render_template("payments.html", rows=out,
                            custs=q("select id,company from customers where status in ('approved','company') order by company") if staff() else [])
 
 # ---------- markets ----------
@@ -886,9 +1039,18 @@ def markets():
     if request.method == "POST":
         if not staff(): abort(403)
         fm = request.form
-        if fm.get("status") in MARKET_STATUS and fm.get("country", "").strip():
+        if fm.get("action") == "extend_hold":
+            m = q1("select * from markets where country=?", fm.get("country", ""))
+            try: days = int(fm.get("days") or HOLD_EXTRA)
+            except ValueError: days = 0
+            if not admin() or not m or m["status"] != "In negotiation" or not m["hold_until"] or m["extended"] or not 1 <= days <= HOLD_EXTRA:
+                flash(t("A hold can be extended once, by up to 30 days, by management only."))
+            else:
+                ex("update markets set hold_until=?,extended=? where country=?", plus(days, m["hold_until"]), str(days), m["country"])
+                audit("market hold extended", f'{m["country"]} +{days} days')
+        elif fm.get("status") in MARKET_STATUS and fm.get("country", "").strip():
             ex("insert into markets(country,status,note,hold_until) values(?,?,?,?) on conflict(country) do update set "
-               "status=excluded.status,note=excluded.note,hold_until=excluded.hold_until", fm["country"].strip(), fm["status"],
+               "status=excluded.status,note=excluded.note,hold_until=excluded.hold_until,extended=null", fm["country"].strip(), fm["status"],
                fm.get("note", ""), plus(HOLD_DAYS) if fm["status"] == "In negotiation" else None)
             audit("market updated", fm["country"] + " " + fm["status"])
         return redirect(url_for("markets"))
@@ -907,7 +1069,7 @@ def export():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for tb in ("users", "customers", "notes", "reports", "projects", "steps", "payments", "markets", "rates",
-                   "documents", "library", "audit"):
+                   "documents", "library", "audit", "advances", "disputes"):
             cur = db().execute(f"select * from {tb}"); cols = [c[0] for c in cur.description]
             keep = [k for k, c in enumerate(cols) if c not in ("pw_hash", "otp_hash", "invite_token")]
             s = io.StringIO(); w = csv.writer(s); w.writerow([cols[k] for k in keep])
@@ -999,6 +1161,12 @@ def seed_demo():
         ex("update users set start_date=? where id=?", plus(-40), ids["specialist"])       # so that month 1 of the advance is over
         ex("insert into advances(user_id,month,gate_met,note,decided_by,decided_ts) values(?,1,0,?,?,?)", ids["specialist"],
            "Sample: too few contacts logged in weeks 1 to 4", ids["coordinator"], now())
+        # samples for v0.6.0: a shared deal, an open dispute, an employee in transition, a ticked checklist
+        ex("update customers set partner_id=?,share=50,share_note='Sample: email of both sellers' where company='Placeholder Insurance Ltd'", ids["seller"])
+        ex("insert into disputes(customer_id,opened_by,owner_before,ts,text,due) select id,?,seller_id,?,?,? from customers where company='Sample Trading LLC'",
+           ids["employee"], now(), "Sample: I met this customer at a fair before the entry was made.", biz_plus(DISPUTE_DAYS))
+        ex("update users set notice_start=?,last_day=?,rate_group='seller',contract_type='B + Part 2' where id=?", plus(-20), plus(10), ids["employee"])
+        ex("update users set checks=? where id=?", json.dumps({k: today() + " · Demo Coordinator" for k in CHECKS[:5]}), ids["seller"])
         for k in range(6):
             ex("insert into reports(ts,user_id,customer_id,kind,result,next_step) values(?,?,?,?,?,?)", now(), ids["specialist"], None,
                "Meeting" if k % 2 else "Contact", "Sample report %d" % (k + 1), "Follow up")
