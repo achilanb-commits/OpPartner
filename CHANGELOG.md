@@ -2,6 +2,9 @@
 
 Every change is saved here as a new version. Older versions are never deleted and can be restored at any time.
 
+## v0.9.2 (15 Dec 2026)
+- `docs/`: PRD v2.0, user flows and wireframes for the technical team, all describing v0.9.1. No change to the site.
+
 ## v0.9.1 (14 Dec 2026)
 - Added "Bokamo Phone" to the products, as information only like Bokamo Social Media (R-88). 107 checks pass.
 

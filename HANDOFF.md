@@ -1,6 +1,6 @@
 # Handoff to the technical owner (Mahdi)
 
-Version v0.9.1, 14 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
+Version v0.9.2, 15 Dec 2026. From Behrang Mohseni. Written for the person who brings this site to production.
 
 ## What you are receiving
 A working first version of the OP Partner platform: the site that runs the commission sales network
@@ -21,6 +21,8 @@ Read these four files first, in this order:
 | `CHANGELOG.md` | What changed in each version |
 
 The business rules come from the Sales Network Policy (SN-01). The owner has the PDF.
+
+In `docs/` there are three PDFs for a first read: the PRD (v2.0), the user flows and the wireframes.
 
 ## What it is, and what it is not
 It is a **working prototype with real server-side logic**, not a production system.
